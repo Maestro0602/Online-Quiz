@@ -1,8 +1,7 @@
 import { Module, Controller, Get } from '@nestjs/common';
-import { AuthController } from './routes/auth.js';
-import { QuizzesController } from './routes/quizzes.js';
-import { SessionsController } from './routes/sessions.js';
-import { GameGateway } from './socket/handler.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { QuizzesModule } from './modules/quizzes/quizzes.module.js';
+import { SessionsModule } from './modules/sessions/sessions.module.js';
 
 @Controller('api/health')
 export class HealthController {
@@ -17,13 +16,7 @@ export class HealthController {
 }
 
 @Module({
-  imports: [],
-  controllers: [
-    HealthController,
-    AuthController,
-    QuizzesController,
-    SessionsController
-  ],
-  providers: [GameGateway]
+  imports: [AuthModule, QuizzesModule, SessionsModule],
+  controllers: [HealthController]
 })
 export class AppModule {}

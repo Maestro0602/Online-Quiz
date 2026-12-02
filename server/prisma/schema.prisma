@@ -43,6 +43,9 @@ model Question {
   correctOptionIndex Int
   basePoints         Int      @default(1000)
   timeLimitSeconds   Int      @default(20)
+  codeSnippet        String?
+  imageUrl           String?
+  orderIndex         Int      @default(0)
 
   quiz               Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
 }
