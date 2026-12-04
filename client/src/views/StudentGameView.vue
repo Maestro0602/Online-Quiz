@@ -25,23 +25,22 @@
     </header>
 
     <!-- LOADING & RECOVERY STATES -->
-    <section v-if="gameStore.sessionLoading" class="student-recovery-stage">
-      <div class="student-recovery-card card-kahoot">
-        <div class="spinner"></div>
-        <h2>Joining Room {{ roomCode }}...</h2>
-        <p>Connecting to your team session.</p>
-      </div>
-    </section>
+    <SessionStateCard
+      v-if="gameStore.sessionLoading"
+      :title="`Joining Room ${roomCode}...`"
+      message="Connecting to your team session."
+      loading
+    />
 
-    <section v-else-if="gameStore.sessionError || !gameStore.session" class="student-recovery-stage animate-pop">
-      <div class="student-recovery-card card-kahoot">
-        <h2>Room Not Found</h2>
-        <p>{{ gameStore.sessionError || `Game room ${roomCode} does not exist or has already ended.` }}</p>
-        <router-link to="/" class="btn-kahoot btn-primary btn-recovery-home">
-          Back to Join Game
-        </router-link>
-      </div>
-    </section>
+    <SessionStateCard
+      v-else-if="gameStore.sessionError || !gameStore.session"
+      title="Room Not Found"
+      :message="gameStore.sessionError || `Game room ${roomCode} does not exist or has already ended.`"
+    >
+      <router-link to="/" class="btn-kahoot btn-primary btn-recovery-home">
+        Back to Join Game
+      </router-link>
+    </SessionStateCard>
 
     <!-- STAGE 1: LOBBY -->
     <section v-else-if="gameStore.isInLobby" class="student-lobby-stage animate-pop">
@@ -95,8 +94,11 @@
       <!-- Question Prompt -->
       <div class="question-box card-kahoot animate-pop">
         <h3>{{ currentQuestion?.prompt }}</h3>
-        <pre v-if="currentQuestion?.code_snippet" class="q-code-block"><code>{{ currentQuestion.code_snippet }}</code></pre>
-        <img v-if="currentQuestion?.image_url" :src="currentQuestion.image_url" alt="Question illustration" class="q-media-img" />
+        <QuestionMedia
+          :code-snippet="currentQuestion?.code_snippet"
+          :image-url="currentQuestion?.image_url"
+          compact
+        />
       </div>
 
       <!-- If student has answered, show waiting screen -->
@@ -276,6 +278,8 @@ import { computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore } from '../stores/game';
+import QuestionMedia from '../components/QuestionMedia.vue';
+import SessionStateCard from '../components/SessionStateCard.vue';
 
 const route = useRoute();
 const authStore = useAuthStore();

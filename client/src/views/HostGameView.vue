@@ -34,28 +34,25 @@
     </header>
 
     <!-- LOADING & RECOVERY STATES -->
-    <section v-if="gameStore.sessionLoading" class="recovery-stage">
-      <div class="recovery-card card-kahoot">
-        <div class="spinner"></div>
-        <h2>Loading Room {{ roomCode }}...</h2>
-        <p>Connecting to live quiz session.</p>
-      </div>
-    </section>
+    <SessionStateCard
+      v-if="gameStore.sessionLoading"
+      :title="`Loading Room ${roomCode}...`"
+      message="Connecting to live quiz session."
+      loading
+    />
 
-    <section v-else-if="gameStore.sessionError || !gameStore.session" class="recovery-stage animate-pop">
-      <div class="recovery-card card-kahoot">
-        <h2>Room Not Found</h2>
-        <p>{{ gameStore.sessionError || `Game room ${roomCode} does not exist or has expired.` }}</p>
-        <div class="recovery-actions">
-          <router-link to="/instructor" class="btn-kahoot btn-primary">
-            Go to Dashboard
-          </router-link>
-          <button type="button" @click="openPreviewLobby" class="btn-kahoot btn-yellow">
-            Open Demo Preview Lobby
-          </button>
-        </div>
-      </div>
-    </section>
+    <SessionStateCard
+      v-else-if="gameStore.sessionError || !gameStore.session"
+      title="Room Not Found"
+      :message="gameStore.sessionError || `Game room ${roomCode} does not exist or has expired.`"
+    >
+      <router-link to="/instructor" class="btn-kahoot btn-primary">
+        Go to Dashboard
+      </router-link>
+      <button type="button" @click="openPreviewLobby" class="btn-kahoot btn-yellow">
+        Open Demo Preview Lobby
+      </button>
+    </SessionStateCard>
 
     <!-- STAGE 1: LOBBY -->
     <section v-else-if="gameStore.isInLobby" class="lobby-stage animate-pop">
@@ -136,50 +133,15 @@
 
           <!-- RIGHT COLUMN: Big Team Picker Wheel + INPUTS Roster -->
           <div class="lobby-wheel-inputs-pane">
-            <!-- Big Team Picker Wheel Card -->
-            <div class="wheel-side-card">
-              <h3 class="wheel-side-title">Team Picker Wheel</h3>
-              <p class="wheel-side-sub">
-                {{ wheelResultText || 'Click START in the center to spin & shuffle teams' }}
-              </p>
-
-              <div class="wheel-spinner-wrapper">
-                <div class="wheel-pointer">▼</div>
-                <svg
-                  class="wheel-svg"
-                  viewBox="-120 -120 240 240"
-                  :style="{ transform: `rotate(${wheelRotation}deg)` }"
-                >
-                  <g v-for="(slice, idx) in wheelSlices" :key="idx">
-                    <path
-                      :d="slice.path"
-                      :fill="slice.color"
-                      stroke="#ffffff"
-                      stroke-width="2"
-                    />
-                    <text
-                      :transform="`rotate(${slice.textAngle}) translate(70, 4)`"
-                      text-anchor="middle"
-                      fill="#ffffff"
-                      font-family="'Fredoka', sans-serif"
-                      font-weight="800"
-                      font-size="11.5px"
-                      class="wheel-svg-label"
-                    >
-                      {{ slice.label }}
-                    </text>
-                  </g>
-                </svg>
-                <button
-                  class="wheel-center-start-btn"
-                  :disabled="totalPlayersCount === 0 || isSpinningWheel"
-                  @click="triggerRandomizeWheel"
-                  title="Spin Wheel to Randomize Teams"
-                >
-                  {{ isSpinningWheel ? '...' : 'START' }}
-                </button>
-              </div>
-            </div>
+            <TeamSpinWheel
+              :participants="allConnectedStudents"
+              :teams="gameStore.session?.teams || []"
+              :rotation="wheelRotation"
+              :is-spinning="isSpinningWheel"
+              :disabled="totalPlayersCount === 0"
+              :status-text="wheelResultText"
+              @spin="triggerRandomizeWheel"
+            />
 
             <!-- INPUTS [N] Connected Players Roster Box -->
             <div class="all-students-roster-box">
@@ -291,8 +253,10 @@
       <!-- Question Prompt -->
       <div class="prompt-container card-kahoot animate-pop">
         <h2>{{ currentQuestion?.prompt }}</h2>
-        <pre v-if="currentQuestion?.code_snippet" class="q-code-block"><code>{{ currentQuestion.code_snippet }}</code></pre>
-        <img v-if="currentQuestion?.image_url" :src="currentQuestion.image_url" alt="Question illustration" class="q-media-img" />
+        <QuestionMedia
+          :code-snippet="currentQuestion?.code_snippet"
+          :image-url="currentQuestion?.image_url"
+        />
       </div>
 
       <!-- 4 Kahoot Shape Options -->
@@ -441,6 +405,9 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import { useGameStore, soundFX } from '../stores/game';
+import TeamSpinWheel from '../components/TeamSpinWheel.vue';
+import QuestionMedia from '../components/QuestionMedia.vue';
+import SessionStateCard from '../components/SessionStateCard.vue';
 import confetti from 'canvas-confetti';
 
 const route = useRoute();
@@ -465,64 +432,6 @@ const allConnectedStudents = computed(() => {
     });
   });
   return list;
-});
-
-// Slices for the wheel showing each connected participant's name
-const wheelSlices = computed(() => {
-  const participants = allConnectedStudents.value;
-  const count = participants.length;
-  if (count === 0) {
-    // If no participants, show fallback team slices
-    const teams = gameStore.session?.teams || [];
-    const tCount = Math.max(1, teams.length);
-    const sliceAngle = 360 / tCount;
-    return teams.map((team, idx) => {
-      const startAngle = (idx * sliceAngle - 90) * (Math.PI / 180);
-      const endAngle = ((idx + 1) * sliceAngle - 90) * (Math.PI / 180);
-      const r = 116;
-      const x1 = Math.cos(startAngle) * r;
-      const y1 = Math.sin(startAngle) * r;
-      const x2 = Math.cos(endAngle) * r;
-      const y2 = Math.sin(endAngle) * r;
-      const largeArc = sliceAngle > 180 ? 1 : 0;
-      return {
-        label: team.name,
-        color: team.color,
-        path: `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`,
-        textAngle: idx * sliceAngle + sliceAngle / 2 - 90
-      };
-    });
-  }
-
-  const sliceAngle = 360 / count;
-  const r = 116;
-  const colors = ['#e21b3c', '#1368ce', '#d88b02', '#26890c', '#8e44ad', '#e67e22'];
-
-  return participants.map((p, idx) => {
-    if (count === 1) {
-      return {
-        label: p.user_name,
-        color: p.teamColor || colors[0],
-        path: `M -${r} 0 A ${r} ${r} 0 1 0 ${r} 0 A ${r} ${r} 0 1 0 -${r} 0`,
-        textAngle: -90
-      };
-    }
-
-    const startAngle = (idx * sliceAngle - 90) * (Math.PI / 180);
-    const endAngle = ((idx + 1) * sliceAngle - 90) * (Math.PI / 180);
-    const x1 = Math.cos(startAngle) * r;
-    const y1 = Math.sin(startAngle) * r;
-    const x2 = Math.cos(endAngle) * r;
-    const y2 = Math.sin(endAngle) * r;
-    const largeArc = sliceAngle > 180 ? 1 : 0;
-
-    return {
-      label: p.user_name,
-      color: p.teamColor || colors[idx % colors.length],
-      path: `M 0 0 L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`,
-      textAngle: idx * sliceAngle + sliceAngle / 2 - 90
-    };
-  });
 });
 
 const newPlayerName = ref('');

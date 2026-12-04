@@ -104,3 +104,18 @@ export interface GameSummary {
   top_contributors: TopContributor[];
   total_participants: number;
 }
+
+export interface TeamPreset {
+  name: string;
+  color: string;
+  badge: string;
+}
+
+export const TEAM_PRESETS: readonly TeamPreset[] = [
+  { name: 'Red Rockets', color: '#e21b3c', badge: 'R' },
+  { name: 'Blue Blasters', color: '#1368ce', badge: 'B' },
+  { name: 'Golden Geeks', color: '#d88b02', badge: 'G' },
+  { name: 'Green Giants', color: '#26890c', badge: 'V' },
+  { name: 'Purple Phantoms', color: '#8e44ad', badge: 'P' },
+  { name: 'Cosmic Comets', color: '#e67e22', badge: 'C' }
+];

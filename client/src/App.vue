@@ -42,29 +42,7 @@
           </template>
 
           <!-- Theme Switcher -->
-          <div class="theme-dropdown">
-            <button
-              type="button"
-              class="theme-toggle-btn"
-              @click="isDropdownOpen = !isDropdownOpen"
-              aria-label="Select Theme"
-            >
-              <span>{{ currentThemeLabel }}</span>
-              <span class="dropdown-arrow" :class="{ open: isDropdownOpen }">▼</span>
-            </button>
-            <div v-if="isDropdownOpen" class="theme-menu">
-              <button
-                v-for="t in themes"
-                :key="t.value"
-                type="button"
-                class="theme-menu-item"
-                :class="{ active: currentTheme === t.value }"
-                @click="selectTheme(t.value)"
-              >
-                {{ t.label }}
-              </button>
-            </div>
-          </div>
+          <ThemeSwitcher />
         </nav>
       </div>
     </header>
@@ -82,54 +60,19 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from './stores/auth';
+import { useTheme } from './composables/useTheme';
+import ThemeSwitcher from './components/ThemeSwitcher.vue';
 
 const authStore = useAuthStore();
 const router = useRouter();
-
-const currentTheme = ref(localStorage.getItem('app_theme') || 'ocean');
-const isDropdownOpen = ref(false);
-
-const themes = [
-  { value: 'ocean', label: 'Ocean (Default)' },
-  { value: 'sage', label: 'Sage Green' },
-  { value: 'monochrome', label: 'Black & White' },
-  { value: 'classic', label: 'Classic Purple' }
-];
-
-const currentThemeLabel = computed(() => {
-  const found = themes.find(t => t.value === currentTheme.value);
-  return found ? found.label : 'Select Theme';
-});
-
-function applyTheme(theme: string) {
-  currentTheme.value = theme;
-  document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem('app_theme', theme);
-}
-
-function selectTheme(theme: string) {
-  applyTheme(theme);
-  isDropdownOpen.value = false;
-}
-
-function onDocumentClick(e: MouseEvent) {
-  const target = e.target as HTMLElement;
-  if (!target.closest('.theme-dropdown')) {
-    isDropdownOpen.value = false;
-  }
-}
+const { initTheme } = useTheme();
 
 onMounted(() => {
-  applyTheme(currentTheme.value);
+  initTheme();
   authStore.fetchDemoUsers();
-  document.addEventListener('click', onDocumentClick);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('click', onDocumentClick);
 });
 
 function handleLogout() {
@@ -264,7 +207,8 @@ function handleLogout() {
 }
 
 .user-role-badge.instructor,
-.user-role-badge.teacher {
+.user-role-badge.teacher,
+.user-role-badge.host {
   color: var(--theme-logo);
 }
 
@@ -288,79 +232,6 @@ function handleLogout() {
 .btn-logout:hover {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.2);
-}
-
-.theme-dropdown {
-  position: relative;
-}
-
-.theme-toggle-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background-color: transparent;
-  color: var(--theme-logo);
-  border: 1.5px solid var(--theme-card-border);
-  padding: 6px 14px;
-  border-radius: 8px;
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 700;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-
-.theme-toggle-btn:hover {
-  border-color: var(--theme-logo);
-}
-
-.dropdown-arrow {
-  font-size: 0.6rem;
-  transition: transform 0.2s ease;
-}
-
-.dropdown-arrow.open {
-  transform: rotate(180deg);
-}
-
-.theme-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  min-width: 160px;
-  background-color: var(--theme-navbar-bg);
-  border: 1.5px solid var(--theme-card-border);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  z-index: 200;
-}
-
-.theme-menu-item {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: none;
-  color: var(--theme-logo);
-  padding: 10px 14px;
-  font-family: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, opacity 0.15s ease;
-}
-
-.theme-menu-item:hover {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-
-.theme-menu-item.active {
-  background-color: var(--theme-card-border);
-  color: var(--theme-card-bg);
-  font-weight: 700;
 }
 
 .main-content {
