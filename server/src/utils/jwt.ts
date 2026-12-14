@@ -1,6 +1,10 @@
 import crypto from 'crypto';
 import { UserRole } from '@quizchaos/shared';
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+if (IS_PROD && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+  throw new Error('FATAL: JWT_SECRET environment variable must be at least 32 characters in production.');
+}
 const JWT_SECRET = process.env.JWT_SECRET || 'qiuizez-jwt-dev-secret-change-in-prod';
 const DEFAULT_EXPIRES_IN_SECONDS = 60 * 60 * 24 * 7; // 7 days
 

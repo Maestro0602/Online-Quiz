@@ -8,7 +8,28 @@ import {
 import { Server, Socket } from 'socket.io';
 import { store, TEAM_PRESETS } from '../data/store.js';
 import { dbSaveSession } from '../db/index.js';
+import { verifyJwt } from '../utils/jwt.js';
+import { getAllowedOrigins } from '../app.setup.js';
+import { sanitizeSessionForClient } from '../routes/sessions.js';
 import { GameSession, Team, TeamMember } from '@quizchaos/shared';
+
+const ALLOWED_SOCKET_ORIGINS = getAllowedOrigins();
+
+const HOST_ROLES = new Set(['instructor', 'teacher', 'host']);
+
+function isAuthorizedHost(socket: Socket | undefined, session: GameSession): boolean {
+  const token = (socket?.handshake?.auth as { token?: string } | undefined)?.token;
+  if (!token) {
+    socket?.emit('session:error', { error: 'Unauthorized host action' });
+    return false;
+  }
+  const payload = verifyJwt(token);
+  if (!payload || !HOST_ROLES.has(payload.role) || payload.sub !== session.host_user_id) {
+    socket?.emit('session:error', { error: 'Unauthorized host action' });
+    return false;
+  }
+  return true;
+}
 
 function getTotalPlayers(session: GameSession): number {
   return session.teams.reduce((sum, t) => sum + t.members.length, 0);
@@ -20,8 +41,9 @@ const awardedTeamSyncBonuses = new Set<string>();
 
 @WebSocketGateway({
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
+    origin: ALLOWED_SOCKET_ORIGINS,
+    methods: ['GET', 'POST'],
+    credentials: true
   }
 })
 export class GameGateway {
@@ -38,15 +60,19 @@ export class GameGateway {
 
     const session = store.sessions.get(room_code);
     if (session) {
-      this.server.to(room_code).emit('session:updated', session);
+      this.server.to(room_code).emit('session:updated', sanitizeSessionForClient(session));
     }
   }
 
   @SubscribeMessage('session:randomize_teams')
-  handleRandomizeTeams(@MessageBody() data: { room_code: string }) {
+  handleRandomizeTeams(
+    @MessageBody() data: { room_code: string },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code } = data;
     const session = store.sessions.get(room_code);
-    if (!session || session.status !== 'lobby' || session.teams.length === 0) return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
+    if (session.status !== 'lobby' || session.teams.length === 0) return;
 
     const allMembers: TeamMember[] = [];
     for (const team of session.teams) {
@@ -73,10 +99,13 @@ export class GameGateway {
   }
 
   @SubscribeMessage('session:start')
-  handleStartSession(@MessageBody() data: { room_code: string }) {
+  handleStartSession(
+    @MessageBody() data: { room_code: string },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code } = data;
     const session = store.sessions.get(room_code);
-    if (!session) return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
 
     const quiz = store.quizzes.get(session.quiz_id);
     if (!quiz || quiz.questions.length === 0) return;
@@ -86,7 +115,7 @@ export class GameGateway {
     session.current_question = quiz.questions[0];
     session.time_remaining = quiz.questions[0].time_limit_seconds || 20;
 
-    this.server.to(room_code).emit('session:updated', session);
+    this.server.to(room_code).emit('session:updated', sanitizeSessionForClient(session));
     this.server.to(room_code).emit('question:started', {
       question_index: 0,
       total_questions: quiz.questions.length,
@@ -211,15 +240,18 @@ export class GameGateway {
     });
 
     this.server.to(room_code).emit('leaderboard:refreshed', session.teams);
-    this.server.to(room_code).emit('session:updated', session);
+    this.server.to(room_code).emit('session:updated', sanitizeSessionForClient(session));
     void dbSaveSession(session);
   }
 
   @SubscribeMessage('session:show_result')
-  handleShowResult(@MessageBody() data: { room_code: string }) {
+  handleShowResult(
+    @MessageBody() data: { room_code: string },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code } = data;
     const session = store.sessions.get(room_code);
-    if (!session) return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
 
     const quiz = store.quizzes.get(session.quiz_id);
     if (!quiz) return;
@@ -248,10 +280,13 @@ export class GameGateway {
   }
 
   @SubscribeMessage('session:next_question')
-  handleNextQuestion(@MessageBody() data: { room_code: string }) {
+  handleNextQuestion(
+    @MessageBody() data: { room_code: string },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code } = data;
     const session = store.sessions.get(room_code);
-    if (!session) return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
 
     const quiz = store.quizzes.get(session.quiz_id);
     if (!quiz) return;
@@ -263,7 +298,7 @@ export class GameGateway {
       session.time_remaining = quiz.questions[nextIndex].time_limit_seconds || 20;
       session.status = 'question_active';
 
-      this.server.to(room_code).emit('session:updated', session);
+      this.server.to(room_code).emit('session:updated', sanitizeSessionForClient(session));
       this.server.to(room_code).emit('question:started', {
         question_index: nextIndex,
         total_questions: quiz.questions.length,
@@ -284,10 +319,13 @@ export class GameGateway {
   }
 
   @SubscribeMessage('session:end')
-  handleEndSession(@MessageBody() data: { room_code: string }) {
+  handleEndSession(
+    @MessageBody() data: { room_code: string },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code } = data;
     const session = store.sessions.get(room_code);
-    if (!session) return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
 
     session.status = 'ended';
     this.server.to(room_code).emit('session:updated', session);
@@ -299,12 +337,14 @@ export class GameGateway {
 
   @SubscribeMessage('session:add_player')
   handleAddPlayer(
-    @MessageBody() data: { room_code: string; user_name: string; avatar?: string }
+    @MessageBody() data: { room_code: string; user_name: string; avatar?: string },
+    @ConnectedSocket() socket: Socket
   ) {
     const { room_code, user_name, avatar } = data;
     const session = store.sessions.get(room_code);
     const cleanName = user_name?.trim();
-    if (!session || session.status !== 'lobby' || session.teams.length === 0 || !cleanName) return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
+    if (session.status !== 'lobby' || session.teams.length === 0 || !cleanName) return;
 
     const targetTeam = session.teams.reduce(
       (min, t) => (t.members.length < min.members.length ? t : min),
@@ -328,10 +368,14 @@ export class GameGateway {
   }
 
   @SubscribeMessage('session:remove_player')
-  handleRemovePlayer(@MessageBody() data: { room_code: string; member_id: string }) {
+  handleRemovePlayer(
+    @MessageBody() data: { room_code: string; member_id: string },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code, member_id } = data;
     const session = store.sessions.get(room_code);
-    if (!session || session.status !== 'lobby') return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
+    if (session.status !== 'lobby') return;
 
     for (const team of session.teams) {
       team.members = team.members.filter(m => m.id !== member_id && m.user_id !== member_id);
@@ -342,10 +386,14 @@ export class GameGateway {
   }
 
   @SubscribeMessage('session:set_team_count')
-  handleSetTeamCount(@MessageBody() data: { room_code: string; team_count: number }) {
+  handleSetTeamCount(
+    @MessageBody() data: { room_code: string; team_count: number },
+    @ConnectedSocket() socket: Socket
+  ) {
     const { room_code, team_count } = data;
     const session = store.sessions.get(room_code);
-    if (!session || session.status !== 'lobby') return;
+    if (!session || !isAuthorizedHost(socket, session)) return;
+    if (session.status !== 'lobby') return;
 
     const count = Math.max(2, Math.min(4, Number(team_count) || 2));
     const allMembers: TeamMember[] = [];

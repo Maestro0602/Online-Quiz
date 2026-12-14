@@ -22,7 +22,7 @@ export const useQuizStore = defineStore('quiz', () => {
     error.value = null;
     try {
       const url = instructorId ? `/api/quizzes?instructor_id=${instructorId}` : '/api/quizzes';
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: authHeaders() });
       if (!res.ok) throw new Error('Failed to load quizzes');
       const data = await res.json();
       quizzes.value = data.quizzes;
@@ -37,7 +37,7 @@ export const useQuizStore = defineStore('quiz', () => {
     loading.value = true;
     error.value = null;
     try {
-      const res = await fetch(`/api/quizzes/${id}`);
+      const res = await fetch(`/api/quizzes/${id}`, { headers: authHeaders() });
       if (!res.ok) throw new Error('Quiz not found');
       const data = await res.json();
       currentQuiz.value = data.quiz;

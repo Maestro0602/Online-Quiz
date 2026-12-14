@@ -1,34 +1,121 @@
-import { Controller, Get, Post, Put, Delete, Param, Query, Body, Res, HttpStatus, UseGuards } from '@nestjs/common';
-import { Response } from 'express';
+import { Controller, Get, Post, Put, Delete, Param, Query, Body, Req, Res, HttpStatus, UseGuards } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { store } from '../data/store.js';
 import { dbSaveQuiz, dbDeleteQuiz } from '../db/index.js';
 import { CreatorAuthGuard } from '../guards/auth.guard.js';
+import { JwtPayload, verifyJwt } from '../utils/jwt.js';
+import { CreateQuizDto, QuestionInputDto, UpdateQuizDto } from '../modules/quizzes/quizzes.dto.js';
+import { dtoPipe } from '../app.setup.js';
 import { Quiz, Question } from '@quizchaos/shared';
+
+type AuthRequest = Request & { user?: JwtPayload };
+
+function getOptionalUser(req: Request): JwtPayload | null {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  return verifyJwt(authHeader.slice(7).trim());
+}
+
+function isSafeHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeQuizForPublic(quiz: Quiz): Quiz {
+  return {
+    ...quiz,
+    questions: quiz.questions.map(({ correct_option_index: _hidden, ...rest }) => rest as Question)
+  };
+}
+
+function validateAndFormatQuestions(
+  questions: QuestionInputDto[],
+  quizId: string
+): { error?: string; formatted?: Question[] } {
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    if (!q.prompt || !q.prompt.trim()) {
+      return { error: `Question #${i + 1} must have a prompt` };
+    }
+    const validOptions = (q.options || []).filter(opt => opt && opt.trim() !== '');
+    if (validOptions.length < 2) {
+      return { error: `Question #${i + 1} must have at least 2 non-empty options` };
+    }
+    if (
+      typeof q.correct_option_index !== 'number' ||
+      q.correct_option_index < 0 ||
+      q.correct_option_index >= validOptions.length
+    ) {
+      return { error: `Question #${i + 1} must have a valid correct option selected` };
+    }
+    const trimmedImageUrl = q.image_url ? String(q.image_url).trim() : '';
+    if (trimmedImageUrl && !isSafeHttpUrl(trimmedImageUrl)) {
+      return { error: `Question #${i + 1} image_url must be a valid http:// or https:// URL` };
+    }
+  }
+
+  const formatted: Question[] = questions.map((q, idx) => {
+    const trimmedImageUrl = q.image_url ? String(q.image_url).trim() : '';
+    return {
+      id: `q-${quizId}-${idx + 1}`,
+      quiz_id: quizId,
+      prompt: q.prompt.trim(),
+      options: q.options.map(opt => opt.trim()),
+      correct_option_index: Number(q.correct_option_index),
+      base_points: Number(q.base_points) || 1000,
+      time_limit_seconds: Number(q.time_limit_seconds) || 20,
+      code_snippet: q.code_snippet && String(q.code_snippet).trim() ? String(q.code_snippet).trim() : undefined,
+      image_url: trimmedImageUrl || undefined
+    };
+  });
+
+  return { formatted };
+}
 
 @Controller('api/quizzes')
 export class QuizzesController {
   @Get()
-  listQuizzes(@Query('instructor_id') instructorId?: string) {
-    let quizzes = Array.from(store.quizzes.values());
+  listQuizzes(@Req() req: Request, @Query('instructor_id') instructorId?: string) {
+    const caller = getOptionalUser(req);
+    let quizzes = Array.from(store.quizzes.values()).filter(
+      q => q.is_published || (caller && q.instructor_id === caller.sub)
+    );
     if (instructorId) {
       quizzes = quizzes.filter(q => q.instructor_id === instructorId);
     }
-    return { quizzes };
+    return {
+      quizzes: quizzes.map(q =>
+        caller && q.instructor_id === caller.sub ? q : sanitizeQuizForPublic(q)
+      )
+    };
   }
 
   @Get(':id')
-  getQuiz(@Param('id') id: string, @Res() res: Response) {
+  getQuiz(@Req() req: Request, @Param('id') id: string, @Res() res: Response) {
     const quiz = store.quizzes.get(id);
     if (!quiz) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Quiz not found' });
     }
-    return res.status(HttpStatus.OK).json({ quiz });
+    const caller = getOptionalUser(req);
+    const isOwner = !!caller && quiz.instructor_id === caller.sub;
+    if (!quiz.is_published && !isOwner) {
+      return res.status(HttpStatus.NOT_FOUND).json({ error: 'Quiz not found' });
+    }
+    return res.status(HttpStatus.OK).json({
+      quiz: isOwner ? quiz : sanitizeQuizForPublic(quiz)
+    });
   }
 
   @Post()
   @UseGuards(CreatorAuthGuard)
-  createQuiz(@Body() body: any, @Res() res: Response) {
-    const { title, description, instructor_id, instructor_name, is_published, questions } = body;
+  createQuiz(@Req() req: AuthRequest, @Body(dtoPipe(CreateQuizDto)) body: CreateQuizDto, @Res() res: Response) {
+    const { title, description, is_published, questions } = body;
+    const instructor_id = req.user?.sub;
+    const instructor_name = req.user?.name || 'Instructor';
 
     if (!title || !title.trim()) {
       return res.status(HttpStatus.BAD_REQUEST).json({ error: 'Quiz title is required' });
@@ -42,32 +129,11 @@ export class QuizzesController {
       return res.status(HttpStatus.BAD_REQUEST).json({ error: 'At least one question is required' });
     }
 
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
-      if (!q.prompt || !q.prompt.trim()) {
-        return res.status(HttpStatus.BAD_REQUEST).json({ error: `Question #${i + 1} must have a prompt` });
-      }
-      const validOptions = (q.options || []).filter((opt: string) => opt && opt.trim() !== '');
-      if (validOptions.length < 2) {
-        return res.status(HttpStatus.BAD_REQUEST).json({ error: `Question #${i + 1} must have at least 2 non-empty options` });
-      }
-      if (typeof q.correct_option_index !== 'number' || q.correct_option_index < 0 || q.correct_option_index >= validOptions.length) {
-        return res.status(HttpStatus.BAD_REQUEST).json({ error: `Question #${i + 1} must have a valid correct option selected` });
-      }
-    }
-
     const quizId = `quiz-${Date.now()}`;
-    const formattedQuestions: Question[] = questions.map((q: any, idx: number) => ({
-      id: q.id || `q-${quizId}-${idx + 1}`,
-      quiz_id: quizId,
-      prompt: q.prompt.trim(),
-      options: q.options.map((opt: string) => opt.trim()),
-      correct_option_index: Number(q.correct_option_index),
-      base_points: Number(q.base_points) || 1000,
-      time_limit_seconds: Number(q.time_limit_seconds) || 20,
-      code_snippet: q.code_snippet && String(q.code_snippet).trim() ? String(q.code_snippet).trim() : undefined,
-      image_url: q.image_url && String(q.image_url).trim() ? String(q.image_url).trim() : undefined
-    }));
+    const result = validateAndFormatQuestions(questions, quizId);
+    if (result.error || !result.formatted) {
+      return res.status(HttpStatus.BAD_REQUEST).json({ error: result.error });
+    }
 
     const newQuiz: Quiz = {
       id: quizId,
@@ -76,7 +142,7 @@ export class QuizzesController {
       title: title.trim(),
       description: (description || '').trim(),
       is_published: !!is_published,
-      questions: formattedQuestions,
+      questions: result.formatted,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
@@ -88,11 +154,15 @@ export class QuizzesController {
 
   @Put(':id')
   @UseGuards(CreatorAuthGuard)
-  updateQuiz(@Param('id') quizId: string, @Body() body: any, @Res() res: Response) {
+  updateQuiz(@Req() req: AuthRequest, @Param('id') quizId: string, @Body(dtoPipe(UpdateQuizDto)) body: UpdateQuizDto, @Res() res: Response) {
     const existing = store.quizzes.get(quizId);
 
     if (!existing) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Quiz not found' });
+    }
+
+    if (!req.user || existing.instructor_id !== req.user.sub) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'You can only edit your own quizzes' });
     }
 
     const { title, description, is_published, questions } = body;
@@ -101,38 +171,17 @@ export class QuizzesController {
       return res.status(HttpStatus.BAD_REQUEST).json({ error: 'Quiz title cannot be empty' });
     }
 
+    let updatedQuestions = existing.questions;
     if (questions) {
       if (!Array.isArray(questions) || questions.length === 0) {
         return res.status(HttpStatus.BAD_REQUEST).json({ error: 'At least one question is required' });
       }
-      for (let i = 0; i < questions.length; i++) {
-        const q = questions[i];
-        if (!q.prompt || !q.prompt.trim()) {
-          return res.status(HttpStatus.BAD_REQUEST).json({ error: `Question #${i + 1} must have a prompt` });
-        }
-        const validOptions = (q.options || []).filter((opt: string) => opt && opt.trim() !== '');
-        if (validOptions.length < 2) {
-          return res.status(HttpStatus.BAD_REQUEST).json({ error: `Question #${i + 1} must have at least 2 non-empty options` });
-        }
-        if (typeof q.correct_option_index !== 'number' || q.correct_option_index < 0 || q.correct_option_index >= validOptions.length) {
-          return res.status(HttpStatus.BAD_REQUEST).json({ error: `Question #${i + 1} must have a valid correct option selected` });
-        }
+      const result = validateAndFormatQuestions(questions, quizId);
+      if (result.error || !result.formatted) {
+        return res.status(HttpStatus.BAD_REQUEST).json({ error: result.error });
       }
+      updatedQuestions = result.formatted;
     }
-
-    const updatedQuestions = questions
-      ? questions.map((q: any, idx: number) => ({
-          id: q.id || `q-${quizId}-${idx + 1}`,
-          quiz_id: quizId,
-          prompt: q.prompt.trim(),
-          options: q.options.map((opt: string) => opt.trim()),
-          correct_option_index: Number(q.correct_option_index),
-          base_points: Number(q.base_points) || 1000,
-          time_limit_seconds: Number(q.time_limit_seconds) || 20,
-          code_snippet: q.code_snippet && String(q.code_snippet).trim() ? String(q.code_snippet).trim() : undefined,
-          image_url: q.image_url && String(q.image_url).trim() ? String(q.image_url).trim() : undefined
-        }))
-      : existing.questions;
 
     const updatedQuiz: Quiz = {
       ...existing,
@@ -150,9 +199,13 @@ export class QuizzesController {
 
   @Delete(':id')
   @UseGuards(CreatorAuthGuard)
-  deleteQuiz(@Param('id') quizId: string, @Res() res: Response) {
-    if (!store.quizzes.has(quizId)) {
+  deleteQuiz(@Req() req: AuthRequest, @Param('id') quizId: string, @Res() res: Response) {
+    const existing = store.quizzes.get(quizId);
+    if (!existing) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Quiz not found' });
+    }
+    if (!req.user || existing.instructor_id !== req.user.sub) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'You can only delete your own quizzes' });
     }
     store.quizzes.delete(quizId);
     void dbDeleteQuiz(quizId);
@@ -161,10 +214,13 @@ export class QuizzesController {
 
   @Post(':id/publish')
   @UseGuards(CreatorAuthGuard)
-  togglePublish(@Param('id') quizId: string, @Res() res: Response) {
+  togglePublish(@Req() req: AuthRequest, @Param('id') quizId: string, @Res() res: Response) {
     const quiz = store.quizzes.get(quizId);
     if (!quiz) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Quiz not found' });
+    }
+    if (!req.user || quiz.instructor_id !== req.user.sub) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'You can only publish or unpublish your own quizzes' });
     }
     quiz.is_published = !quiz.is_published;
     quiz.updated_at = new Date().toISOString();

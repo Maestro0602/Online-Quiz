@@ -1,4 +1,5 @@
 import { Module, Controller, Get } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { QuizzesModule } from './modules/quizzes/quizzes.module.js';
 import { SessionsModule } from './modules/sessions/sessions.module.js';
@@ -16,7 +17,17 @@ export class HealthController {
 }
 
 @Module({
-  imports: [AuthModule, QuizzesModule, SessionsModule],
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60_000,
+        limit: Number(process.env.AUTH_RATE_LIMIT || 10)
+      }
+    ]),
+    AuthModule,
+    QuizzesModule,
+    SessionsModule
+  ],
   controllers: [HealthController]
 })
 export class AppModule {}

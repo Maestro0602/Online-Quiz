@@ -1,11 +1,29 @@
+import { IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+
 export class CreateSessionDto {
-  quiz_id?: string;
+  @IsString()
+  @IsNotEmpty()
+  quiz_id!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(4)
   team_count?: number;
-  host_user_id?: string;
 }
 
 export class JoinSessionDto {
-  user_id?: string;
-  user_name?: string;
+  @IsString()
+  @IsNotEmpty()
+  user_id!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(60)
+  user_name!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
   avatar?: string;
 }

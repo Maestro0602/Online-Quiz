@@ -1,5 +1,9 @@
 import crypto from 'crypto';
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+if (IS_PROD && (!process.env.ENCRYPTION_KEY || process.env.ENCRYPTION_KEY.length < 32)) {
+  throw new Error('FATAL: ENCRYPTION_KEY environment variable must be at least 32 characters in production.');
+}
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || 'quizchaos-secure-app-secret-key-32b'; // 32 chars
 const KEY_BUFFER = crypto.scryptSync(ENCRYPTION_KEY, 'salt-quizchaos-app', 32);
 

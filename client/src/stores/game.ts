@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 import { io, Socket } from 'socket.io-client';
 import { GameSession, Team, TeamMember, PlayerAnswerResult } from '@quizchaos/shared';
+import { useAuthStore } from './auth';
 
 // Web Audio API sound generator for Kahoot sound effects
 class SoundFX {
@@ -171,10 +172,13 @@ export const useGameStore = defineStore('game', () => {
   function initSocket(roomCode: string, userId: string, role = 'student') {
     activeRoomCode.value = roomCode;
     activeRole.value = role;
+    const authStore = useAuthStore();
+    const authToken = authStore.token || '';
 
     if (!socket.value) {
       socket.value = io({
-        transports: ['websocket', 'polling']
+        transports: ['websocket', 'polling'],
+        auth: { token: authToken }
       });
 
       socket.value.on('connect', () => {
@@ -284,7 +288,13 @@ export const useGameStore = defineStore('game', () => {
         soundFX.playFanfare();
       });
     } else {
-      socket.value.emit('session:join', { room_code: roomCode, user_id: userId, role });
+      const currentToken = (socket.value.auth as { token?: string } | undefined)?.token || '';
+      if (currentToken !== authToken) {
+        socket.value.auth = { token: authToken };
+        socket.value.disconnect().connect();
+      } else {
+        socket.value.emit('session:join', { room_code: roomCode, user_id: userId, role });
+      }
     }
   }
 

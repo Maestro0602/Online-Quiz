@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { configureApp } from './app.setup.js';
 import { initDatabase } from './db/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -15,11 +16,7 @@ async function bootstrap() {
   await initDatabase();
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-
-  app.enableCors({
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE']
-  });
+  configureApp(app);
 
   // Serve frontend static files if built
   const clientDistPath = path.resolve(__dirname, '../../client/dist');

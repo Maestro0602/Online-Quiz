@@ -2,6 +2,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { GameGateway } from '../src/socket/handler.js';
 import { store } from '../src/data/store.js';
+import { signJwt } from '../src/utils/jwt.js';
 import { GameSession } from '@quizchaos/shared';
 
 interface EmittedEvent {
@@ -26,13 +27,23 @@ function createMockGateway() {
   };
 
   const mockSocket: any = {
+    handshake: { auth: {} },
     join() {},
     emit(event: string, payload: any) {
       socketEvents.push({ event, payload });
     }
   };
 
-  return { gateway, roomEvents, socketEvents, mockSocket };
+  const hostToken = signJwt({ sub: 'u-inst-1', role: 'instructor', name: 'Prof. Ada Lovelace' });
+  const mockHostSocket: any = {
+    handshake: { auth: { token: hostToken } },
+    join() {},
+    emit(event: string, payload: any) {
+      socketEvents.push({ event, payload });
+    }
+  };
+
+  return { gateway, roomEvents, socketEvents, mockSocket, mockHostSocket };
 }
 
 function createLobbySession(roomCode: string): GameSession {
@@ -80,31 +91,31 @@ describe('GameGateway Live Lobby & Team Sync Gameplay', () => {
   });
 
   it('adds, removes, and redistributes players when resizing team count', () => {
-    const { gateway } = createMockGateway();
+    const { gateway, mockHostSocket } = createMockGateway();
     const session = createLobbySession(roomCode);
 
-    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Alice' });
-    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Bob' });
-    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Charlie' });
-    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Dana' });
+    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Alice' }, mockHostSocket);
+    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Bob' }, mockHostSocket);
+    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Charlie' }, mockHostSocket);
+    gateway.handleAddPlayer({ room_code: roomCode, user_name: 'Dana' }, mockHostSocket);
 
     assert.equal(session.teams[0].members.length, 2);
     assert.equal(session.teams[1].members.length, 2);
 
     // Resize from 2 teams to 4 teams
-    gateway.handleSetTeamCount({ room_code: roomCode, team_count: 4 });
+    gateway.handleSetTeamCount({ room_code: roomCode, team_count: 4 }, mockHostSocket);
     assert.equal(session.teams.length, 4);
     assert.ok(session.teams.every(t => t.members.length === 1));
 
     // Remove a player
     const targetId = session.teams[0].members[0].id;
-    gateway.handleRemovePlayer({ room_code: roomCode, member_id: targetId });
+    gateway.handleRemovePlayer({ room_code: roomCode, member_id: targetId }, mockHostSocket);
     const totalLeft = session.teams.reduce((sum, t) => sum + t.members.length, 0);
     assert.equal(totalLeft, 3);
   });
 
   it('emits live question:progress, team:member_picked, and unanimous +100 Team Sync Bonus', () => {
-    const { gateway, roomEvents, mockSocket } = createMockGateway();
+    const { gateway, roomEvents, mockSocket, mockHostSocket } = createMockGateway();
     const session = createLobbySession(roomCode);
 
     // Team 1: 2 players (both will answer correctly -> +100 bonus)
@@ -118,7 +129,7 @@ describe('GameGateway Live Lobby & Team Sync Gameplay', () => {
       { id: 'm4', user_id: 'u4', user_name: 'Carlos', team_id: session.teams[1].id, individual_score: 0, is_online: true, avatar: 'CA' }
     );
 
-    gateway.handleStartSession({ room_code: roomCode });
+    gateway.handleStartSession({ room_code: roomCode }, mockHostSocket);
     const q = session.current_question!;
     assert.equal(session.status, 'question_active');
 
@@ -169,7 +180,7 @@ describe('GameGateway Live Lobby & Team Sync Gameplay', () => {
   it('does not award Team Sync Bonus to a 1-player team', () => {
     const soloRoom = '991123';
     store.sessions.delete(soloRoom);
-    const { gateway, roomEvents, mockSocket } = createMockGateway();
+    const { gateway, roomEvents, mockSocket, mockHostSocket } = createMockGateway();
     const session = createLobbySession(soloRoom);
 
     session.teams[0].members.push({
@@ -182,7 +193,7 @@ describe('GameGateway Live Lobby & Team Sync Gameplay', () => {
       avatar: 'SO'
     });
 
-    gateway.handleStartSession({ room_code: soloRoom });
+    gateway.handleStartSession({ room_code: soloRoom }, mockHostSocket);
     const q = session.current_question!;
 
     gateway.handleSubmitAnswer(
@@ -194,5 +205,55 @@ describe('GameGateway Live Lobby & Team Sync Gameplay', () => {
     assert.equal(bonuses.length, 0);
     assert.equal(session.teams[0].total_score, 1000);
     store.sessions.delete(soloRoom);
+  });
+
+  it('blocks unauthenticated, student, and non-owner sockets from host-only WebSocket events', () => {
+    const secRoom = '991124';
+    store.sessions.delete(secRoom);
+    const { gateway, socketEvents, mockSocket } = createMockGateway();
+    const session = createLobbySession(secRoom);
+
+    const studentToken = signJwt({ sub: 'u-stud-1', role: 'student', name: 'Student' });
+    const otherHostToken = signJwt({ sub: 'u-inst-2', role: 'instructor', name: 'Other Host' });
+    const studentSocket: any = {
+      handshake: { auth: { token: studentToken } },
+      emit(event: string, payload: any) {
+        socketEvents.push({ event, payload });
+      }
+    };
+    const otherHostSocket: any = {
+      handshake: { auth: { token: otherHostToken } },
+      emit(event: string, payload: any) {
+        socketEvents.push({ event, payload });
+      }
+    };
+
+    gateway.handleStartSession({ room_code: secRoom }, mockSocket);
+    gateway.handleEndSession({ room_code: secRoom }, studentSocket);
+    gateway.handleAddPlayer({ room_code: secRoom, user_name: 'Intruder' }, otherHostSocket);
+
+    assert.equal(session.status, 'lobby');
+    assert.equal(session.teams[0].members.length, 0);
+    assert.equal(socketEvents.filter(e => e.event === 'session:error').length, 3);
+    store.sessions.delete(secRoom);
+  });
+
+  it('strips correct_option_index from WebSocket session:updated while question_active and reveals on show_result', () => {
+    const hideRoom = '991125';
+    store.sessions.delete(hideRoom);
+    const { gateway, roomEvents, mockHostSocket } = createMockGateway();
+    createLobbySession(hideRoom);
+
+    gateway.handleStartSession({ room_code: hideRoom }, mockHostSocket);
+    const activeUpdate = roomEvents.find(e => e.event === 'session:updated');
+    assert.ok(activeUpdate);
+    assert.equal(activeUpdate.payload.current_question.correct_option_index, undefined);
+
+    roomEvents.length = 0;
+    gateway.handleShowResult({ room_code: hideRoom }, mockHostSocket);
+    const resultUpdate = roomEvents.find(e => e.event === 'session:updated');
+    assert.ok(resultUpdate);
+    assert.equal(typeof resultUpdate.payload.current_question.correct_option_index, 'number');
+    store.sessions.delete(hideRoom);
   });
 });

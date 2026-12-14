@@ -1,16 +1,29 @@
 <template>
-  <div v-if="codeSnippet || imageUrl" class="question-media">
+  <div v-if="codeSnippet || safeImageUrl" class="question-media">
     <pre v-if="codeSnippet" class="q-code-block" :class="{ compact }"><code>{{ codeSnippet }}</code></pre>
-    <img v-if="imageUrl" :src="imageUrl" alt="Question illustration" class="q-media-img" :class="{ compact }" />
+    <img v-if="safeImageUrl" :src="safeImageUrl" alt="Question illustration" class="q-media-img" :class="{ compact }" />
   </div>
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { computed } from 'vue';
+
+const props = defineProps<{
   codeSnippet?: string;
   imageUrl?: string;
   compact?: boolean;
 }>();
+
+const safeImageUrl = computed(() => {
+  const raw = props.imageUrl?.trim();
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? raw : '';
+  } catch {
+    return '';
+  }
+});
 </script>
 
 <style scoped>

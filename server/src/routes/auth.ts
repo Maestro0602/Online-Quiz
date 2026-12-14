@@ -1,34 +1,49 @@
-import { Controller, Get, Post, Body, Res, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Post, Body, Res, HttpStatus, UseGuards } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { Response } from 'express';
 import { store } from '../data/store.js';
 import { dbSaveUser } from '../db/index.js';
 import { User, UserRole } from '@quizchaos/shared';
 import { hashPassword, verifyPassword, encryptEmail, decryptEmail } from '../utils/crypto.js';
 import { signJwt } from '../utils/jwt.js';
+import { DemoLoginDto, LoginDto, RegisterDto } from '../modules/auth/auth.dto.js';
+import { dtoPipe } from '../app.setup.js';
 
 const VALID_ROLES = ['instructor', 'teacher', 'student', 'user'];
-const HOST_INVITE_CODE = process.env.HOST_INVITE_CODE || 'QUIZHOST';
+const HOST_INVITE_CODE =
+  process.env.HOST_INVITE_CODE || (process.env.NODE_ENV === 'production' ? '' : 'QUIZHOST');
+const SEEDED_DEMO_USER_IDS = new Set([
+  'u-inst-1',
+  'u-inst-2',
+  'u-stud-1',
+  'u-stud-2',
+  'u-stud-3',
+  'u-stud-4'
+]);
 
 @Controller('api/auth')
 export class AuthController {
   @Get('demo-users')
   getDemoUsers() {
-    const users = Array.from(store.users.values()).map(u => ({
-      id: u.id,
-      name: u.name,
-      email: decryptEmail(u.email),
-      role: u.role,
-      avatar: u.avatar
-    }));
+    const users = Array.from(store.users.values())
+      .filter(u => SEEDED_DEMO_USER_IDS.has(u.id))
+      .map(u => ({
+        id: u.id,
+        name: u.name,
+        email: decryptEmail(u.email),
+        role: u.role,
+        avatar: u.avatar
+      }));
     return { users };
   }
 
   @Post('login')
-  login(@Body() body: { email?: string; password?: string }, @Res() res: Response) {
+  @UseGuards(ThrottlerGuard)
+  login(@Body(dtoPipe(LoginDto)) body: LoginDto, @Res() res: Response) {
     const { email, password } = body;
 
-    if (!email) {
-      return res.status(HttpStatus.BAD_REQUEST).json({ error: 'Email is required' });
+    if (!email || !password) {
+      return res.status(HttpStatus.BAD_REQUEST).json({ error: 'Email and password are required' });
     }
 
     const normalizedInput = email.toLowerCase().trim();
@@ -40,7 +55,7 @@ export class AuthController {
       return res.status(HttpStatus.UNAUTHORIZED).json({ error: 'User not found with this email' });
     }
 
-    if (password && user.password && !verifyPassword(password, user.password)) {
+    if (!user.password || !verifyPassword(password, user.password)) {
       return res.status(HttpStatus.UNAUTHORIZED).json({ error: 'Invalid password' });
     }
 
@@ -53,8 +68,14 @@ export class AuthController {
   }
 
   @Post('demo-login')
-  demoLogin(@Body() body: { user_id?: string }, @Res() res: Response) {
-    const user = body.user_id ? store.users.get(body.user_id) : undefined;
+  demoLogin(@Body(dtoPipe(DemoLoginDto)) body: DemoLoginDto, @Res() res: Response) {
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'Demo login is disabled in production' });
+    }
+    if (!body.user_id || !SEEDED_DEMO_USER_IDS.has(body.user_id)) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'Demo login is restricted to seeded demo accounts' });
+    }
+    const user = store.users.get(body.user_id);
     if (!user) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Demo user not found' });
     }
@@ -67,25 +88,15 @@ export class AuthController {
   }
 
   @Post('register')
-  register(
-    @Body()
-    body: {
-      name?: string;
-      email?: string;
-      password?: string;
-      role?: string;
-      avatar?: string;
-      host_code?: string;
-    },
-    @Res() res: Response
-  ) {
+  @UseGuards(ThrottlerGuard)
+  register(@Body(dtoPipe(RegisterDto)) body: RegisterDto, @Res() res: Response) {
     const { name, email, password, role, avatar, host_code } = body;
 
     if (!name || !email || !password) {
       return res.status(HttpStatus.BAD_REQUEST).json({ error: 'Name, email, and password are required' });
     }
 
-    const isSecretHost = !!(host_code && host_code.trim() === HOST_INVITE_CODE);
+    const isSecretHost = !!(HOST_INVITE_CODE && host_code && host_code.trim() === HOST_INVITE_CODE);
     const assignedRole: UserRole = isSecretHost
       ? 'host'
       : ((role && VALID_ROLES.includes(role) ? role : 'user') as UserRole);

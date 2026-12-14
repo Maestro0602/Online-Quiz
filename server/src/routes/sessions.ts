@@ -1,9 +1,25 @@
-import { Controller, Get, Post, Param, Body, Res, HttpStatus, UseGuards } from '@nestjs/common';
-import { Response } from 'express';
+import { Controller, Get, Post, Param, Body, Req, Res, HttpStatus, UseGuards } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { store, TEAM_PRESETS } from '../data/store.js';
 import { dbSaveSession } from '../db/index.js';
 import { HostAuthGuard } from '../guards/auth.guard.js';
+import { JwtPayload } from '../utils/jwt.js';
+import { CreateSessionDto, JoinSessionDto } from '../modules/sessions/sessions.dto.js';
+import { dtoPipe } from '../app.setup.js';
 import { GameSession, Team, TeamMember, TopContributor } from '@quizchaos/shared';
+
+type AuthRequest = Request & { user?: JwtPayload };
+
+export function sanitizeSessionForClient(session: GameSession): GameSession {
+  if (session.status !== 'question_active' || !session.current_question) {
+    return session;
+  }
+  const { correct_option_index: _hidden, ...safeQuestion } = session.current_question;
+  return {
+    ...session,
+    current_question: safeQuestion as GameSession['current_question']
+  };
+}
 
 function generateRoomCode(): string {
   let code = '';
@@ -17,8 +33,9 @@ function generateRoomCode(): string {
 export class SessionsController {
   @Post()
   @UseGuards(HostAuthGuard)
-  createSession(@Body() body: { quiz_id?: string; team_count?: number; host_user_id?: string }, @Res() res: Response) {
-    const { quiz_id, team_count = 2, host_user_id } = body;
+  createSession(@Req() req: AuthRequest, @Body(dtoPipe(CreateSessionDto)) body: CreateSessionDto, @Res() res: Response) {
+    const { quiz_id, team_count = 2 } = body;
+    const host_user_id = req.user?.sub || 'host-user';
 
     const quiz = quiz_id ? store.quizzes.get(quiz_id) : undefined;
     if (!quiz) {
@@ -67,13 +84,13 @@ export class SessionsController {
     if (!session) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Game session not found or PIN is invalid' });
     }
-    return res.status(HttpStatus.OK).json({ session });
+    return res.status(HttpStatus.OK).json({ session: sanitizeSessionForClient(session) });
   }
 
   @Post(':roomCode/join')
   joinSession(
     @Param('roomCode') roomCode: string,
-    @Body() body: { user_id?: string; user_name?: string; avatar?: string },
+    @Body(dtoPipe(JoinSessionDto)) body: JoinSessionDto,
     @Res() res: Response
   ) {
     const { user_id, user_name, avatar } = body;
@@ -98,7 +115,7 @@ export class SessionsController {
         if (avatar) existingMember.avatar = avatar;
         void dbSaveSession(session);
         return res.status(HttpStatus.OK).json({
-          session,
+          session: sanitizeSessionForClient(session),
           team,
           member: existingMember,
           rejoined: true
@@ -127,7 +144,7 @@ export class SessionsController {
     void dbSaveSession(session);
 
     return res.status(HttpStatus.OK).json({
-      session,
+      session: sanitizeSessionForClient(session),
       team: targetTeam,
       member: newMember,
       rejoined: false
@@ -136,10 +153,13 @@ export class SessionsController {
 
   @Post(':roomCode/start')
   @UseGuards(HostAuthGuard)
-  startSession(@Param('roomCode') roomCode: string, @Res() res: Response) {
+  startSession(@Req() req: AuthRequest, @Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
     if (!session) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Session not found' });
+    }
+    if (!req.user || session.host_user_id !== req.user.sub) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'Only the session host can start this game' });
     }
 
     const quiz = store.quizzes.get(session.quiz_id);
@@ -154,15 +174,18 @@ export class SessionsController {
     session.time_remaining = q.time_limit_seconds || 20;
     void dbSaveSession(session);
 
-    return res.status(HttpStatus.OK).json({ session });
+    return res.status(HttpStatus.OK).json({ session: sanitizeSessionForClient(session) });
   }
 
   @Post(':roomCode/next')
   @UseGuards(HostAuthGuard)
-  nextQuestion(@Param('roomCode') roomCode: string, @Res() res: Response) {
+  nextQuestion(@Req() req: AuthRequest, @Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
     if (!session) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Session not found' });
+    }
+    if (!req.user || session.host_user_id !== req.user.sub) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'Only the session host can advance this game' });
     }
 
     const quiz = store.quizzes.get(session.quiz_id);
@@ -187,15 +210,18 @@ export class SessionsController {
     }
     void dbSaveSession(session);
 
-    return res.status(HttpStatus.OK).json({ session });
+    return res.status(HttpStatus.OK).json({ session: sanitizeSessionForClient(session) });
   }
 
   @Post(':roomCode/end')
   @UseGuards(HostAuthGuard)
-  endSession(@Param('roomCode') roomCode: string, @Res() res: Response) {
+  endSession(@Req() req: AuthRequest, @Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
     if (!session) {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Session not found' });
+    }
+    if (!req.user || session.host_user_id !== req.user.sub) {
+      return res.status(HttpStatus.FORBIDDEN).json({ error: 'Only the session host can end this game' });
     }
 
     session.status = 'ended';

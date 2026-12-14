@@ -234,8 +234,7 @@ async function confirmLaunchSession() {
       headers,
       body: JSON.stringify({
         quiz_id: selectedQuiz.value.id,
-        team_count: teamCount.value,
-        host_user_id: authStore.user?.id || 'host-user'
+        team_count: teamCount.value
       })
     });
 

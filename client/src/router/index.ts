@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { useAuthStore } from '../stores/auth';
 import HomeView from '../views/HomeView.vue';
 import LoginView from '../views/LoginView.vue';
 import InstructorDashboardView from '../views/InstructorDashboardView.vue';
@@ -23,22 +24,26 @@ const router = createRouter({
     {
       path: '/instructor',
       name: 'instructor-dashboard',
-      component: InstructorDashboardView
+      component: InstructorDashboardView,
+      meta: { requiresHost: true }
     },
     {
       path: '/instructor/quiz/new',
       name: 'quiz-new',
-      component: QuizEditorView
+      component: QuizEditorView,
+      meta: { requiresInstructor: true }
     },
     {
       path: '/instructor/quiz/:id/edit',
       name: 'quiz-edit',
-      component: QuizEditorView
+      component: QuizEditorView,
+      meta: { requiresInstructor: true }
     },
     {
       path: '/instructor/session/:roomCode',
       name: 'host-game',
-      component: HostGameView
+      component: HostGameView,
+      meta: { requiresHost: true }
     },
     {
       path: '/play/:roomCode',
@@ -55,6 +60,26 @@ const router = createRouter({
       redirect: '/'
     }
   ]
+});
+
+router.beforeEach(to => {
+  const authStore = useAuthStore();
+
+  if (to.name === 'host-game' && to.params.roomCode === 'preview') {
+    return true;
+  }
+
+  if (to.meta.requiresInstructor) {
+    if (!authStore.isAuthenticated) return { name: 'login' };
+    if (!authStore.isInstructor) return { name: 'home' };
+  }
+
+  if (to.meta.requiresHost) {
+    if (!authStore.isAuthenticated) return { name: 'login' };
+    if (!authStore.isHost) return { name: 'home' };
+  }
+
+  return true;
 });
 
 export default router;

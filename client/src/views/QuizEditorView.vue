@@ -445,13 +445,14 @@ async function saveQuiz() {
       title: quizForm.value.title,
       description: quizForm.value.description,
       is_published: quizForm.value.is_published,
-      instructor_id: authStore.user?.id || 'u-inst-1',
-      instructor_name: authStore.user?.name || 'Instructor',
       questions: quizForm.value.questions.map((q: Question) => {
         const optionPool = isTrueFalseQuestion(q) ? q.options.slice(0, 2) : q.options;
         return {
-          ...q,
+          prompt: q.prompt,
           options: optionPool.filter((opt: string) => opt && opt.trim() !== ''),
+          correct_option_index: q.correct_option_index,
+          base_points: q.base_points,
+          time_limit_seconds: q.time_limit_seconds,
           code_snippet: q.code_snippet?.trim() || undefined,
           image_url: q.image_url?.trim() || undefined
         };
