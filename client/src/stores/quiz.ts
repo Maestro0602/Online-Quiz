@@ -1,7 +1,11 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import { Quiz } from '@quizchaos/shared';
+import { Quiz, Question } from '@quizchaos/shared';
 import { useAuthStore } from './auth';
+
+export type QuizWritePayload = Partial<Omit<Quiz, 'questions'>> & {
+  questions?: Omit<Question, 'id' | 'quiz_id'>[];
+};
 
 export const useQuizStore = defineStore('quiz', () => {
   const quizzes = ref<Quiz[]>([]);
@@ -50,7 +54,7 @@ export const useQuizStore = defineStore('quiz', () => {
     }
   }
 
-  async function createQuiz(quizData: Partial<Quiz>) {
+  async function createQuiz(quizData: QuizWritePayload) {
     loading.value = true;
     error.value = null;
     try {
@@ -71,7 +75,7 @@ export const useQuizStore = defineStore('quiz', () => {
     }
   }
 
-  async function updateQuiz(id: string, quizData: Partial<Quiz>) {
+  async function updateQuiz(id: string, quizData: QuizWritePayload) {
     loading.value = true;
     error.value = null;
     try {

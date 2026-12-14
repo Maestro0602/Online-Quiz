@@ -290,13 +290,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { useAuthStore } from '../stores/auth';
 import { useQuizStore } from '../stores/quiz';
 import { Question } from '@quizchaos/shared';
 
 const route = useRoute();
 const router = useRouter();
-const authStore = useAuthStore();
 const quizStore = useQuizStore();
 
 const isEditing = ref(false);
