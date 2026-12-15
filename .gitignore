@@ -22,5 +22,8 @@ Hidden_Docs
 Hidden_Docs/
 .github/instructions/
 * - Copy.svg
+docs/api.md
+docs/erd.md
+docs/LIVE_QA_REPORT.md
 
 

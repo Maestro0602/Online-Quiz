@@ -9,7 +9,7 @@
       </div>
 
       <!-- Quick Demo Account Pickers -->
-      <div class="demo-switch-box">
+      <div v-if="authStore.demoUsers.length > 0" class="demo-switch-box">
         <div class="demo-title">Quick 1-Click Demo Login</div>
         <div class="demo-group">
           <span class="demo-label">Instructors:</span>
@@ -44,13 +44,13 @@
       <div class="tabs">
         <button
           :class="['tab-btn', { active: mode === 'login' }]"
-          @click="mode = 'login'"
+          @click="switchMode('login')"
         >
           Sign In
         </button>
         <button
           :class="['tab-btn', { active: mode === 'register' }]"
-          @click="mode = 'register'"
+          @click="switchMode('register')"
         >
           Create Account
         </button>
@@ -186,10 +186,17 @@ const authStore = useAuthStore();
 
 const mode = ref<'login' | 'register'>('login');
 const name = ref('');
-const email = ref('ada@university.edu');
-const password = ref('password123');
+const email = ref('');
+const password = ref('');
 const role = ref<UserRole>('instructor');
 const hostCode = ref('');
+
+function switchMode(next: 'login' | 'register') {
+  mode.value = next;
+  authStore.error = null;
+  email.value = '';
+  password.value = '';
+}
 
 const instructors = computed(() =>
   authStore.demoUsers.filter(u => u.role === 'instructor')
@@ -199,7 +206,8 @@ const students = computed(() =>
 );
 
 async function quickLogin(targetUser: User) {
-  await authStore.quickSwitchUser(targetUser);
+  const ok = await authStore.quickSwitchUser(targetUser);
+  if (!ok) return;
   if (authStore.isHost) {
     router.push('/instructor');
   } else {

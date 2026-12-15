@@ -1,5 +1,4 @@
 import { Controller, Get, Post, Body, Res, HttpStatus, UseGuards } from '@nestjs/common';
-import { ThrottlerGuard } from '@nestjs/throttler';
 import { Response } from 'express';
 import { store } from '../data/store.js';
 import { dbSaveUser } from '../db/index.js';
@@ -7,6 +6,7 @@ import { User, UserRole } from '@quizchaos/shared';
 import { hashPassword, verifyPassword, encryptEmail, decryptEmail } from '../utils/crypto.js';
 import { signJwt } from '../utils/jwt.js';
 import { DemoLoginDto, LoginDto, RegisterDto } from '../modules/auth/auth.dto.js';
+import { ClientIpThrottlerGuard } from '../guards/client-ip-throttler.guard.js';
 import { dtoPipe } from '../app.setup.js';
 
 const VALID_ROLES = ['instructor', 'teacher', 'student', 'user'];
@@ -25,6 +25,9 @@ const SEEDED_DEMO_USER_IDS = new Set([
 export class AuthController {
   @Get('demo-users')
   getDemoUsers() {
+    if (process.env.NODE_ENV === 'production') {
+      return { users: [], demo_enabled: false };
+    }
     const users = Array.from(store.users.values())
       .filter(u => SEEDED_DEMO_USER_IDS.has(u.id))
       .map(u => ({
@@ -34,11 +37,11 @@ export class AuthController {
         role: u.role,
         avatar: u.avatar
       }));
-    return { users };
+    return { users, demo_enabled: true };
   }
 
   @Post('login')
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(ClientIpThrottlerGuard)
   login(@Body(dtoPipe(LoginDto)) body: LoginDto, @Res() res: Response) {
     const { email, password } = body;
 
@@ -51,12 +54,8 @@ export class AuthController {
       u => decryptEmail(u.email).toLowerCase() === normalizedInput
     );
 
-    if (!user) {
-      return res.status(HttpStatus.UNAUTHORIZED).json({ error: 'User not found with this email' });
-    }
-
-    if (!user.password || !verifyPassword(password, user.password)) {
-      return res.status(HttpStatus.UNAUTHORIZED).json({ error: 'Invalid password' });
+    if (!user || !user.password || !verifyPassword(password, user.password)) {
+      return res.status(HttpStatus.UNAUTHORIZED).json({ error: 'Invalid email or password' });
     }
 
     const { password: _, ...userSafe } = user;
@@ -88,7 +87,7 @@ export class AuthController {
   }
 
   @Post('register')
-  @UseGuards(ThrottlerGuard)
+  @UseGuards(ClientIpThrottlerGuard)
   register(@Body(dtoPipe(RegisterDto)) body: RegisterDto, @Res() res: Response) {
     const { name, email, password, role, avatar, host_code } = body;
 

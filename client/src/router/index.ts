@@ -65,10 +65,6 @@ const router = createRouter({
 router.beforeEach(to => {
   const authStore = useAuthStore();
 
-  if (to.name === 'host-game' && to.params.roomCode === 'preview') {
-    return true;
-  }
-
   if (to.meta.requiresInstructor) {
     if (!authStore.isAuthenticated) return { name: 'login' };
     if (!authStore.isInstructor) return { name: 'home' };

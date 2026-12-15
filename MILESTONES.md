@@ -28,7 +28,7 @@ We cut **Live Per-Question Team Text Chat and Sabotage Power-Up Cards** ("Freeze
 ---
 
 ## M2 Backend API (Week 7)
-* [x] API contract (Appendix B format) in [`docs/api.md`](./docs/api.md) and ERD in [`docs/erd.md`](./docs/erd.md).
+* [x] API contract (Appendix B format) and ERD documented (archived at tag `m2`; kept private in local docs).
 * [x] NestJS API organized with one module per resource (`AuthModule`, `QuizzesModule`, `SessionsModule`), each with its own controller, injectable service, and DTOs under `server/src/modules/`.
 * [x] Prisma schema ([`server/prisma/schema.prisma`](./server/prisma/schema.prisma)), SQL migration ([`server/prisma/migrations/20261202000000_init/migration.sql`](./server/prisma/migrations/20261202000000_init/migration.sql)), and seed script ([`server/prisma/seed.ts`](./server/prisma/seed.ts)); PostgreSQL runs in Docker via [`docker-compose.yml`](./docker-compose.yml).
 * [x] Full CRUD endpoints for Users/Auth, Quizzes/Questions, and Game Sessions with server-side validation.
@@ -37,3 +37,18 @@ We cut **Live Per-Question Team Text Chat and Sabotage Power-Up Cards** ("Freeze
 ### M2 Explain: Why did you choose this relation (1-N or N-N) between two of your entities?
 1. **One-to-Many (`Quiz` 1 → N `Question`):** Every `Question` belongs exclusively to a single `Quiz` via `quizId` with `ON DELETE CASCADE`. Because quiz questions are tightly authored for a specific quiz's topic, timing, and ordering (`orderIndex`), a 1-N relation keeps queries simple, prevents orphaned questions when a quiz is deleted, and avoids unnecessary join-table complexity.
 2. **Many-to-Many via Join Entity (`User` N ↔ N `Team` through `TeamMember`):** A single student (`User`) participates in many teams across different game sessions over a semester, and each `Team` holds multiple students. Using an explicit `TeamMember` join entity (rather than a bare array of user IDs) allows us to store match-specific attributes directly on the relationship—specifically `individualScore` (used to calculate the Top Individual MVPs on the post-game podium) and `isOnline` connection status.
+
+---
+
+## M3 Integrated App (Week 9)
+* [x] **Frontend–Backend Integration:** All Vue views (`HomeView.vue`, `LoginView.vue`, `InstructorDashboardView.vue`, `QuizEditorView.vue`, `HostGameView.vue`, `StudentGameView.vue`, `SummaryView.vue`) connect directly to the live NestJS REST + Socket.IO API backed by PostgreSQL (mock API removed from main branch).
+* [x] **Authentication & Password Hashing:** Registration, login, and logout implemented in `server/src/routes/auth.ts` and `client/src/stores/auth.ts`; passwords are salted and hashed with `scrypt` (`server/src/utils/crypto.ts`) and never returned in API responses.
+* [x] **Backend Authorization & Ownership:** `CreatorAuthGuard` and `HostAuthGuard` verify signed HS256 JWTs and multi-tier roles (`instructor`, `teacher`, `host`, `student`, `user`); quiz writes/drafts, session controls, and all 8 host-only WebSocket events enforce resource ownership (`sub === instructor_id` / `host_user_id`).
+* [x] **Frontend Authorization:** `router.beforeEach` role guards protect `/instructor`, quiz editor, and host session routes (`client/src/router/index.ts`), and the UI hides host-only controls from students and hides Demo Login in production.
+* [x] **Security Hardening & Checklist Verified:** Strict DTO mass-assignment protection (`ValidationPipe` + `dtoPipe` with `forbidNonWhitelisted`), `http:`/`https:` `image_url` XSS scheme checks, `helmet()` CSP & security headers, proxy-aware `@nestjs/throttler` login/register rate limiting, active-round `correct_option_index` redaction, restricted `ALLOWED_ORIGINS` CORS, production secret fail-fast (`>= 32` chars), and automated security regression tests (`npm test`). Architectural decisions recorded in [`docs/adr/001-web-security-hardening.md`](./docs/adr/001-web-security-hardening.md).
+
+### M3 Explain: Where is the token stored in the browser, and what attack does that choice protect against or expose?
+The signed HS256 JWT is stored in **`localStorage`** under the `quizchaos_user` key (`client/src/stores/auth.ts`) and sent explicitly in the `Authorization: Bearer <token>` HTTP header (REST) and the Socket.IO `auth.token` handshake (`client/src/stores/game.ts`).
+
+* **Attack it protects against — CSRF (Cross-Site Request Forgery):** Because authentication does not use automatic browser session cookies, an external malicious website cannot force the victim's browser to auto-attach credentials or read `localStorage` across origins to populate the `Authorization` header.
+* **Attack it exposes — XSS (Cross-Site Scripting):** Any JavaScript executing within our own origin can read `localStorage.getItem('quizchaos_user')` and exfiltrate the JWT. To mitigate this risk, all user-supplied text renders strictly through Vue `{{ }}` escaping (zero `v-html` or `innerHTML`), question image URLs validate `http:`/`https:` protocols on both client and server, and `helmet` enforces a Content Security Policy (`script-src 'self'`).

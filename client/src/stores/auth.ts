@@ -97,24 +97,33 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function quickSwitchUser(targetUser: User) {
+  async function quickSwitchUser(targetUser: User): Promise<boolean> {
+    error.value = null;
     try {
       const res = await fetch('/api/auth/demo-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_id: targetUser.id })
       });
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const data = await res.json();
         user.value = data.user;
         token.value = data.token;
         localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: data.user, token: data.token }));
-        return;
+        return true;
       }
-    } catch {}
-    user.value = targetUser;
+      error.value = data?.error || 'Demo login is disabled';
+      return false;
+    } catch {
+      error.value = 'Demo login is currently unavailable';
+      return false;
+    }
+  }
+
+  function setGuestUser(guestUser: User) {
+    user.value = guestUser;
     token.value = null;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: targetUser, token: null }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ user: guestUser, token: null }));
   }
 
   function logout() {
@@ -136,6 +145,7 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     register,
     quickSwitchUser,
+    setGuestUser,
     logout,
     fetchDemoUsers
   };

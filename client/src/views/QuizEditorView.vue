@@ -434,6 +434,20 @@ async function saveQuiz() {
       validationError.value = `Question ${i + 1} has marked an empty option as correct. Please select a valid answer.`;
       return;
     }
+
+    const imgUrl = q.image_url?.trim();
+    if (imgUrl) {
+      try {
+        const parsed = new URL(imgUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          validationError.value = `Question ${i + 1} image URL must start with http:// or https://.`;
+          return;
+        }
+      } catch {
+        validationError.value = `Question ${i + 1} image URL must be a valid http:// or https:// URL.`;
+        return;
+      }
+    }
   }
 
   saving.value = true;
@@ -457,10 +471,14 @@ async function saveQuiz() {
       })
     };
 
-    if (isEditing.value && quizForm.value.id) {
-      await quizStore.updateQuiz(quizForm.value.id, payload);
-    } else {
-      await quizStore.createQuiz(payload);
+    const saved =
+      isEditing.value && quizForm.value.id
+        ? await quizStore.updateQuiz(quizForm.value.id, payload)
+        : await quizStore.createQuiz(payload);
+
+    if (!saved) {
+      validationError.value = quizStore.error || 'Failed to save quiz.';
+      return;
     }
 
     router.push('/instructor');

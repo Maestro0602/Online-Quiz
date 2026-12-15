@@ -304,7 +304,7 @@
         <!-- Answer Stats Breakdown -->
         <div class="answer-breakdown-row">
           <div
-            v-for="(stat, idx) in gameStore.answerStats"
+            v-for="(stat, idx) in gameStore.answerStats.slice(0, currentQuestion?.options.length || 4)"
             :key="idx"
             class="stat-pill"
             :class="[
@@ -332,7 +332,7 @@
             <div class="team-info">
               <span class="team-badge-icon">[{{ team.badge }}]</span>
               <strong class="team-title" :style="{ color: team.color }">{{ team.name }}</strong>
-              <span class="team-sub">({{ team.members.length }} members)</span>
+              <span class="team-sub">({{ team.members.length }} {{ team.members.length === 1 ? 'member' : 'members' }})</span>
             </div>
             <div class="team-score">{{ team.total_score.toLocaleString() }} pts</div>
           </div>
@@ -1077,6 +1077,10 @@ onUnmounted(() => {
 .opt-blue { background-color: var(--kahoot-blue); }
 .opt-yellow { background-color: var(--kahoot-yellow); color: #222; }
 .opt-green { background-color: var(--kahoot-green); }
+
+.stat-pill.opt-yellow {
+  color: #222;
+}
 
 /* RESULT STAGE */
 .result-header {

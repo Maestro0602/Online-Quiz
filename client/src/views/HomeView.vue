@@ -63,7 +63,7 @@
       </form>
 
       <!-- Host Action -->
-      <div class="host-shortcut">
+      <div v-if="!authStore.isAuthenticated || authStore.isHost" class="host-shortcut">
         <router-link to="/instructor" class="btn-kahoot btn-host">
           Host
         </router-link>
@@ -107,7 +107,7 @@ async function handleJoin() {
       role: 'student',
       avatar: initials
     };
-    authStore.quickSwitchUser(guestUser);
+    authStore.setGuestUser(guestUser);
   }
 
   joining.value = true;

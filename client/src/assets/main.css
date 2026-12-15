@@ -1,5 +1,14 @@
 :root,
 [data-theme="ocean"] {
+  --kahoot-red: #e21b3c;
+  --kahoot-red-dark: #b3122c;
+  --kahoot-blue: #1368ce;
+  --kahoot-blue-dark: #0e4e9c;
+  --kahoot-yellow: #ffa602;
+  --kahoot-yellow-dark: #cc8400;
+  --kahoot-green: #26890c;
+  --kahoot-green-dark: #1b6308;
+  --kahoot-purple: #46178f;
   --theme-bg-base: #086288;
   --theme-navbar-bg: #086288;
   --theme-card-bg: #fee6ba;
