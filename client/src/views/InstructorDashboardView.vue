@@ -118,19 +118,25 @@
             </div>
 
             <div class="form-group" style="margin-top: 18px;">
-              <label class="modal-label">Select Number of Teams (2 to 4):</label>
-              <p class="modal-sub">Students will be automatically divided in balanced order as they join!</p>
-              
+              <label class="modal-label">Select Game Mode (Solo or 2 to 4 Teams):</label>
+              <p class="modal-sub">
+                {{
+                  teamCount === 1
+                    ? 'Every student plays individually for their own score!'
+                    : 'Students will be automatically divided in balanced order as they join!'
+                }}
+              </p>
+
               <div class="team-count-selector">
                 <button
-                  v-for="count in [2, 3, 4]"
+                  v-for="count in [1, 2, 3, 4]"
                   :key="count"
                   type="button"
                   :class="['btn-team-count', { selected: teamCount === count }]"
                   @click="teamCount = count"
                 >
-                  <span class="count-num">{{ count }}</span>
-                  <span class="count-label">Teams</span>
+                  <span class="count-num">{{ count === 1 ? 'Solo' : count }}</span>
+                  <span class="count-label">{{ count === 1 ? 'No Teams' : 'Teams' }}</span>
                 </button>
               </div>
 
@@ -196,7 +202,12 @@ const TEAM_NAMES = [
   { name: 'Green Giants', color: '#26890c', badge: 'V' }
 ];
 
-const previewTeams = computed(() => TEAM_NAMES.slice(0, teamCount.value));
+const previewTeams = computed(() => {
+  if (teamCount.value === 1) {
+    return [{ name: 'Solo Players (Individual)', color: '#086288', badge: 'S' }];
+  }
+  return TEAM_NAMES.slice(0, teamCount.value);
+});
 
 onMounted(() => {
   quizStore.fetchQuizzes(authStore.isInstructor ? authStore.user?.id : undefined);
@@ -485,11 +496,26 @@ async function confirmLaunchSession() {
 }
 
 .btn-close {
-  background: none;
-  border: none;
-  font-size: 1.3rem;
+  background: #f1f3f5;
+  border: 2px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
   cursor: pointer;
-  color: #888;
+  color: #1f2937;
+  box-shadow: 0 3px 0 #cbd5e1;
+  transition: transform 0.1s ease, background-color 0.15s ease;
+}
+
+.btn-close:hover {
+  background: #e2e8f0;
+}
+
+.btn-close:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #cbd5e1;
 }
 
 .selected-quiz-info {
@@ -524,8 +550,8 @@ async function confirmLaunchSession() {
 
 .team-count-selector {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
   margin-bottom: 16px;
 }
 

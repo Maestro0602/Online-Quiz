@@ -391,7 +391,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   function hostSetTeamCount(roomCode: string, teamCount: number) {
-    const count = Math.max(2, Math.min(4, Number(teamCount) || 2));
+    const count = Math.max(1, Math.min(4, Number(teamCount) || 2));
 
     if (session.value?.id.startsWith('preview-')) {
       const allMembers: TeamMember[] = [];
@@ -399,17 +399,29 @@ export const useGameStore = defineStore('game', () => {
         allMembers.push(...team.members);
       }
       const nextTeams: Team[] = [];
-      for (let i = 0; i < count; i++) {
-        const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
+      if (count === 1) {
         nextTeams.push({
-          id: `t-preview-${i + 1}`,
+          id: 't-preview-1',
           session_id: roomCode,
-          name: preset.name,
-          color: preset.color,
-          badge: preset.badge,
+          name: 'Solo Players',
+          color: '#086288',
+          badge: 'S',
           total_score: 0,
           members: []
         });
+      } else {
+        for (let i = 0; i < count; i++) {
+          const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
+          nextTeams.push({
+            id: `t-preview-${i + 1}`,
+            session_id: roomCode,
+            name: preset.name,
+            color: preset.color,
+            badge: preset.badge,
+            total_score: 0,
+            members: []
+          });
+        }
       }
       allMembers.forEach((member, idx) => {
         const targetTeam = nextTeams[idx % count];

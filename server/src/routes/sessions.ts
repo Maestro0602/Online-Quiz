@@ -46,21 +46,33 @@ export class SessionsController {
       return res.status(HttpStatus.NOT_FOUND).json({ error: 'Quiz not found' });
     }
 
-    const validTeamCount = Math.max(2, Math.min(4, Number(team_count) || 2));
+    const validTeamCount = Math.max(1, Math.min(4, Number(team_count) || 2));
     const room_code = generateRoomCode();
 
     const teams: Team[] = [];
-    for (let i = 0; i < validTeamCount; i++) {
-      const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
+    if (validTeamCount === 1) {
       teams.push({
-        id: `team-${room_code}-${i + 1}`,
+        id: `team-${room_code}-1`,
         session_id: room_code,
-        name: preset.name,
-        color: preset.color,
-        badge: preset.badge,
+        name: 'Solo Players',
+        color: '#086288',
+        badge: 'S',
         total_score: 0,
         members: []
       });
+    } else {
+      for (let i = 0; i < validTeamCount; i++) {
+        const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
+        teams.push({
+          id: `team-${room_code}-${i + 1}`,
+          session_id: room_code,
+          name: preset.name,
+          color: preset.color,
+          badge: preset.badge,
+          total_score: 0,
+          members: []
+        });
+      }
     }
 
     const session: GameSession = {

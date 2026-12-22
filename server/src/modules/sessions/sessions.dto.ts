@@ -7,10 +7,10 @@ export class CreateSessionDto {
   @IsNotEmpty()
   quiz_id!: string;
 
-  @ApiPropertyOptional({ minimum: 2, maximum: 4, example: 2 })
+  @ApiPropertyOptional({ minimum: 1, maximum: 4, example: 2 })
   @IsOptional()
   @IsInt()
-  @Min(2)
+  @Min(1)
   @Max(4)
   team_count?: number;
 }

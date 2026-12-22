@@ -112,6 +112,12 @@ describe('GameGateway Live Lobby & Team Sync Gameplay', () => {
     gateway.handleRemovePlayer({ room_code: roomCode, member_id: targetId }, mockHostSocket);
     const totalLeft = session.teams.reduce((sum, t) => sum + t.members.length, 0);
     assert.equal(totalLeft, 3);
+
+    // Switch to Solo (No Teams) mode
+    gateway.handleSetTeamCount({ room_code: roomCode, team_count: 1 }, mockHostSocket);
+    assert.equal(session.teams.length, 1);
+    assert.equal(session.teams[0].name, 'Solo Players');
+    assert.equal(session.teams[0].members.length, 3);
   });
 
   it('emits live question:progress, team:member_picked, and unanimous +100 Team Sync Bonus', () => {

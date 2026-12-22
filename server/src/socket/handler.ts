@@ -200,6 +200,7 @@ export class GameGateway {
 
       const bonusKey = `${room_code}:${question_id}:${studentTeam.id}`;
       if (
+        session.team_count > 1 &&
         !awardedTeamSyncBonuses.has(bonusKey) &&
         studentTeam.members.length >= 2 &&
         studentTeam.members.every(
@@ -395,24 +396,36 @@ export class GameGateway {
     if (!session || !isAuthorizedHost(socket, session)) return;
     if (session.status !== 'lobby') return;
 
-    const count = Math.max(2, Math.min(4, Number(team_count) || 2));
+    const count = Math.max(1, Math.min(4, Number(team_count) || 2));
     const allMembers: TeamMember[] = [];
     for (const team of session.teams) {
       allMembers.push(...team.members);
     }
 
     const nextTeams: Team[] = [];
-    for (let i = 0; i < count; i++) {
-      const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
+    if (count === 1) {
       nextTeams.push({
-        id: `team-${room_code}-${i + 1}`,
+        id: `team-${room_code}-1`,
         session_id: room_code,
-        name: preset.name,
-        color: preset.color,
-        badge: preset.badge,
+        name: 'Solo Players',
+        color: '#086288',
+        badge: 'S',
         total_score: 0,
         members: []
       });
+    } else {
+      for (let i = 0; i < count; i++) {
+        const preset = TEAM_PRESETS[i % TEAM_PRESETS.length];
+        nextTeams.push({
+          id: `team-${room_code}-${i + 1}`,
+          session_id: room_code,
+          name: preset.name,
+          color: preset.color,
+          badge: preset.badge,
+          total_score: 0,
+          members: []
+        });
+      }
     }
 
     allMembers.forEach((member, idx) => {

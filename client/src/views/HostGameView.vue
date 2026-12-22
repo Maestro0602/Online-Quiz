@@ -153,14 +153,14 @@
                 <div class="group-count-pills">
                   <span class="groups-label">Groups:</span>
                   <button
-                    v-for="n in [2, 3, 4]"
+                    v-for="n in [1, 2, 3, 4]"
                     :key="n"
                     type="button"
                     class="btn-group-count"
                     :class="{ active: (gameStore.session?.teams?.length || 4) === n }"
                     @click="changeTeamCount(n)"
                   >
-                    {{ n }}
+                    {{ n === 1 ? 'Solo' : n }}
                   </button>
                 </div>
               </div>
