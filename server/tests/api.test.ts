@@ -35,6 +35,18 @@ describe('NestJS REST API Integration & JWT Role Guards', () => {
     assert.equal(data.status, 'ok');
   });
 
+  it('GET /api/docs-json exposes Swagger OpenAPI specification', async () => {
+    const res = await fetch(`${baseUrl}/api/docs-json`);
+    assert.equal(res.status, 200);
+    const doc = await res.json();
+    assert.ok(String(doc.openapi).startsWith('3.'));
+    assert.equal(doc.info?.title, 'qiuizez API');
+    assert.ok(doc.paths?.['/api/health']);
+    assert.ok(doc.paths?.['/api/auth/login']);
+    assert.ok(doc.paths?.['/api/quizzes']);
+    assert.ok(doc.paths?.['/api/sessions']);
+  });
+
   it('Auth register, secret host code, demo-login, and JWT signing work', async () => {
     const ts = Date.now();
     const teacherEmail = `teacher-${ts}@university.edu`;

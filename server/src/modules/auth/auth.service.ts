@@ -7,28 +7,44 @@ import { signJwt } from '../../utils/jwt.js';
 import { RegisterDto } from './auth.dto.js';
 
 const VALID_ROLES = ['instructor', 'teacher', 'student', 'user'];
-const HOST_INVITE_CODE = process.env.HOST_INVITE_CODE || 'QUIZHOST';
+const HOST_INVITE_CODE =
+  process.env.HOST_INVITE_CODE || (process.env.NODE_ENV === 'production' ? '' : 'QUIZHOST');
+const SEEDED_DEMO_USER_IDS = new Set([
+  'u-inst-1',
+  'u-inst-2',
+  'u-stud-1',
+  'u-stud-2',
+  'u-stud-3',
+  'u-stud-4'
+]);
 
 @Injectable()
 export class AuthService {
   listDemoUsers() {
-    return Array.from(store.users.values()).map(u => ({
-      id: u.id,
-      name: u.name,
-      email: decryptEmail(u.email),
-      role: u.role,
-      avatar: u.avatar
-    }));
+    if (process.env.NODE_ENV === 'production') {
+      return [];
+    }
+    return Array.from(store.users.values())
+      .filter(u => SEEDED_DEMO_USER_IDS.has(u.id))
+      .map(u => ({
+        id: u.id,
+        name: u.name,
+        email: decryptEmail(u.email),
+        role: u.role,
+        avatar: u.avatar
+      }));
   }
 
   authenticate(email: string, password?: string) {
+    if (!email || !password) {
+      return { error: 'Email and password are required', status: 400 as const };
+    }
     const normalizedInput = email.toLowerCase().trim();
     const user = Array.from(store.users.values()).find(
       u => decryptEmail(u.email).toLowerCase() === normalizedInput
     );
-    if (!user) return { error: 'User not found with this email', status: 401 as const };
-    if (password && user.password && !verifyPassword(password, user.password)) {
-      return { error: 'Invalid password', status: 401 as const };
+    if (!user || !user.password || !verifyPassword(password, user.password)) {
+      return { error: 'Invalid email or password', status: 401 as const };
     }
     const { password: _, ...userSafe } = user;
     const token = signJwt({ sub: user.id, role: user.role, name: user.name });
@@ -36,6 +52,12 @@ export class AuthService {
   }
 
   demoAuthenticate(userId: string) {
+    if (process.env.NODE_ENV === 'production') {
+      return null;
+    }
+    if (!userId || !SEEDED_DEMO_USER_IDS.has(userId)) {
+      return null;
+    }
     const user = store.users.get(userId);
     if (!user) return null;
     const { password: _, ...userSafe } = user;
@@ -56,7 +78,7 @@ export class AuthService {
       return { error: 'User with this email already exists', status: 409 as const };
     }
 
-    const isSecretHost = !!(host_code && host_code.trim() === HOST_INVITE_CODE);
+    const isSecretHost = !!(HOST_INVITE_CODE && host_code && host_code.trim() === HOST_INVITE_CODE);
     const assignedRole: UserRole = isSecretHost
       ? 'host'
       : ((role && VALID_ROLES.includes(role) ? role : 'user') as UserRole);

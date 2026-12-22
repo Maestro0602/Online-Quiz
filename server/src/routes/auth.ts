@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Body, Res, HttpStatus, UseGuards } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { store } from '../data/store.js';
 import { dbSaveUser } from '../db/index.js';
@@ -21,9 +22,11 @@ const SEEDED_DEMO_USER_IDS = new Set([
   'u-stud-4'
 ]);
 
+@ApiTags('Auth')
 @Controller('api/auth')
 export class AuthController {
   @Get('demo-users')
+  @ApiOperation({ summary: 'List seeded demo accounts (empty in production)' })
   getDemoUsers() {
     if (process.env.NODE_ENV === 'production') {
       return { users: [], demo_enabled: false };
@@ -41,6 +44,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @ApiOperation({ summary: 'Sign in with email and password' })
   @UseGuards(ClientIpThrottlerGuard)
   login(@Body(dtoPipe(LoginDto)) body: LoginDto, @Res() res: Response) {
     const { email, password } = body;
@@ -67,6 +71,7 @@ export class AuthController {
   }
 
   @Post('demo-login')
+  @ApiOperation({ summary: 'Sign in as a seeded demo user (disabled in production)' })
   demoLogin(@Body(dtoPipe(DemoLoginDto)) body: DemoLoginDto, @Res() res: Response) {
     if (process.env.NODE_ENV === 'production') {
       return res.status(HttpStatus.FORBIDDEN).json({ error: 'Demo login is disabled in production' });
@@ -87,6 +92,7 @@ export class AuthController {
   }
 
   @Post('register')
+  @ApiOperation({ summary: 'Register a new user account' })
   @UseGuards(ClientIpThrottlerGuard)
   register(@Body(dtoPipe(RegisterDto)) body: RegisterDto, @Res() res: Response) {
     const { name, email, password, role, avatar, host_code } = body;

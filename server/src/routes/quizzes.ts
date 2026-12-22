@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Put, Delete, Param, Query, Body, Req, Res, HttpStatus, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { store } from '../data/store.js';
 import { dbSaveQuiz, dbDeleteQuiz } from '../db/index.js';
@@ -76,9 +77,11 @@ function validateAndFormatQuestions(
   return { formatted };
 }
 
+@ApiTags('Quizzes')
 @Controller('api/quizzes')
 export class QuizzesController {
   @Get()
+  @ApiOperation({ summary: 'List published quizzes (and caller-owned drafts)' })
   listQuizzes(@Req() req: Request, @Query('instructor_id') instructorId?: string) {
     const caller = getOptionalUser(req);
     let quizzes = Array.from(store.quizzes.values()).filter(
@@ -95,6 +98,7 @@ export class QuizzesController {
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Get quiz by ID (answer keys visible only to owner)' })
   getQuiz(@Req() req: Request, @Param('id') id: string, @Res() res: Response) {
     const quiz = store.quizzes.get(id);
     if (!quiz) {
@@ -111,6 +115,8 @@ export class QuizzesController {
   }
 
   @Post()
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a new quiz (instructor/teacher only)' })
   @UseGuards(CreatorAuthGuard)
   createQuiz(@Req() req: AuthRequest, @Body(dtoPipe(CreateQuizDto)) body: CreateQuizDto, @Res() res: Response) {
     const { title, description, is_published, questions } = body;
@@ -153,6 +159,8 @@ export class QuizzesController {
   }
 
   @Put(':id')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update an owned quiz (instructor/teacher only)' })
   @UseGuards(CreatorAuthGuard)
   updateQuiz(@Req() req: AuthRequest, @Param('id') quizId: string, @Body(dtoPipe(UpdateQuizDto)) body: UpdateQuizDto, @Res() res: Response) {
     const existing = store.quizzes.get(quizId);
@@ -198,6 +206,8 @@ export class QuizzesController {
   }
 
   @Delete(':id')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Delete an owned quiz (instructor/teacher only)' })
   @UseGuards(CreatorAuthGuard)
   deleteQuiz(@Req() req: AuthRequest, @Param('id') quizId: string, @Res() res: Response) {
     const existing = store.quizzes.get(quizId);
@@ -213,6 +223,8 @@ export class QuizzesController {
   }
 
   @Post(':id/publish')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Toggle published status of an owned quiz' })
   @UseGuards(CreatorAuthGuard)
   togglePublish(@Req() req: AuthRequest, @Param('id') quizId: string, @Res() res: Response) {
     const quiz = store.quizzes.get(quizId);

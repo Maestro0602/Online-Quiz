@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Param, Body, Req, Res, HttpStatus, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { store, TEAM_PRESETS } from '../data/store.js';
 import { dbSaveSession } from '../db/index.js';
@@ -29,9 +30,12 @@ function generateRoomCode(): string {
   return code;
 }
 
+@ApiTags('Sessions')
 @Controller('api/sessions')
 export class SessionsController {
   @Post()
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a live game session lobby (host/creator only)' })
   @UseGuards(HostAuthGuard)
   createSession(@Req() req: AuthRequest, @Body(dtoPipe(CreateSessionDto)) body: CreateSessionDto, @Res() res: Response) {
     const { quiz_id, team_count = 2 } = body;
@@ -79,6 +83,7 @@ export class SessionsController {
   }
 
   @Get(':roomCode')
+  @ApiOperation({ summary: 'Get game session state (answer key redacted while active)' })
   getSession(@Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
     if (!session) {
@@ -88,6 +93,7 @@ export class SessionsController {
   }
 
   @Post(':roomCode/join')
+  @ApiOperation({ summary: 'Join or rejoin a live game session by PIN' })
   joinSession(
     @Param('roomCode') roomCode: string,
     @Body(dtoPipe(JoinSessionDto)) body: JoinSessionDto,
@@ -152,6 +158,8 @@ export class SessionsController {
   }
 
   @Post(':roomCode/start')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Start a game session (session owner only)' })
   @UseGuards(HostAuthGuard)
   startSession(@Req() req: AuthRequest, @Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
@@ -178,6 +186,8 @@ export class SessionsController {
   }
 
   @Post(':roomCode/next')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Reveal answer or advance to next question (session owner only)' })
   @UseGuards(HostAuthGuard)
   nextQuestion(@Req() req: AuthRequest, @Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
@@ -214,6 +224,8 @@ export class SessionsController {
   }
 
   @Post(':roomCode/end')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'End a live game session (session owner only)' })
   @UseGuards(HostAuthGuard)
   endSession(@Req() req: AuthRequest, @Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
@@ -230,6 +242,7 @@ export class SessionsController {
   }
 
   @Get(':roomCode/summary')
+  @ApiOperation({ summary: 'Get final team standings and top MVP contributors' })
   getSessionSummary(@Param('roomCode') roomCode: string, @Res() res: Response) {
     const session = store.sessions.get(roomCode);
     if (!session) {
