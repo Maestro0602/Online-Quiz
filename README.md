@@ -1,89 +1,120 @@
-# qiuizez - Collaborative Team Quiz Platform
+# qiuizez
 
-A high-energy, collaborative real-time team quiz platform built with **TypeScript**, **Vue 3 (Vite + Pinia + Vue Router)**, and an **Express + Socket.IO** backend.
+Real-time collaborative team and solo quiz platform built for instructors, hosts, and students with live WebSocket gameplay, instant scoring, and team balancing.
 
----
-
-## Design and Features
-
-- **Iconic 4-Shape Answer Buttons**:
-  - ▲ **Red** (Triangle)
-  - ◆ **Blue** (Diamond)
-  - ● **Yellow** (Circle)
-  - ■ **Green** (Square)
-- **Deep Theme Background** (`#46178f`) with responsive cards and beveled action buttons.
-- **Audio-Visual Effects**: Web Audio API sound synthesis for countdown ticking, correct answer chime, incorrect buzzer, and game celebration fanfare.
-- **Podium & Confetti**: 3-tier podium with animated rankings and confetti celebrations on quiz completion.
+- **Live URL:** https://quizez.onrender.com
+- **API Docs (Swagger UI):** https://quizez.onrender.com/api/docs
 
 ---
 
-## User Stories Implemented
+## Screenshots
 
-1. **Instructor Quiz Management (Story 1)**:
-   - Create, edit, publish, and delete quizzes.
-   - Question editor with 4 colored shape options, base points, timer limits, and correct option picker.
-   - Pre-seeded with ready-to-play quizzes.
+Wireframes and design-system previews for all 8 screens live in [`docs/wireframes/`](./docs/wireframes/README.md):
 
-2. **Session Launch & Automated Team Balancing (Story 2 & 3)**:
-   - Instructors select between 2 to 4 teams (*Red Rockets*, *Blue Blasters*, *Golden Geeks*, *Green Giants*).
-   - Generates a unique 6-digit room PIN.
-   - Joining students are automatically assigned in a balanced round-robin order to teams.
-
-3. **Live Gameplay & Answer Scoring (Story 4 & 5)**:
-   - Host screen projects the question prompt, live circular countdown timer, and shape cards.
-   - Student screens present touch-friendly answer buttons.
-   - Individual student points contribute directly and cumulatively to their team's score.
-   - Instant response feedback (points awarded + speed bonus calculation).
-
-4. **Session Control & Post-Game Summary (Story 6 & 7)**:
-   - Instructor can advance questions, reveal answer breakdowns, or manually end the session.
-   - Comprehensive post-game match report displaying team rankings and individual MVP contributors.
-
-5. **Real-time Synchronization (Stretch Feature)**:
-   - Socket.IO over WebSockets with shared TypeScript contracts across client and server.
-   - Dynamic real-time lobby updates, question transitions, and live team scoreboards without manual page refreshes.
+- Theme & Design System: [`docs/wireframes/00_theme_and_design_system.svg`](./docs/wireframes/00_theme_and_design_system.svg)
+- Host Lobby & Team Picker Wheel: [`docs/wireframes/05_host_lobby.svg`](./docs/wireframes/05_host_lobby.svg)
+- Full Flow Overview: [`docs/wireframes/all_screens_wireframe.svg`](./docs/wireframes/all_screens_wireframe.svg)
 
 ---
 
-## Demo Accounts (Quick 1-Click Login)
+## Architecture
 
-| Role | Name | Email | Password |
-| :--- | :--- | :--- | :--- |
-| **Instructor** | Prof. Ada Lovelace | `ada@university.edu` | `password123` |
-| **Instructor** | Dr. Alan Turing | `alan@university.edu` | `password123` |
-| **Student** | Alex Rivera | `alex@student.edu` | `password123` |
-| **Student** | Bella Chen | `bella@student.edu` | `password123` |
-| **Student** | Carlos Gomez | `carlos@student.edu` | `password123` |
-| **Student** | Diana Prince | `diana@student.edu` | `password123` |
-
----
-
-## Quick Start
-
-### 1. Install Dependencies
-```bash
-npm install
+```mermaid
+flowchart LR
+  Web["web: Vue 3 + Vite + Pinia\n(Nginx in Docker)"] -->|HTTPS / REST + Bearer JWT| API["api: NestJS 10\nREST + Socket.IO Gateway"]
+  Web <-->|WebSockets / Socket.IO| API
+  API -->|Parameterized SQL / pg| DB[("db: PostgreSQL 16\n(Neon in production)")]
+  Shared["shared: TypeScript contracts\n& TEAM_PRESETS"] -.-> Web
+  Shared -.-> API
 ```
 
-### 2. Development Mode (Runs Server on `:3001` and Vite Client on `:5173`)
-```bash
-npm run dev
-```
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+- **`shared/`** — Shared TypeScript interfaces, roles (`instructor`, `teacher`, `host`, `student`, `user`), and `TEAM_PRESETS`.
+- **`client/`** — Vue 3 SPA (`<script setup lang="ts">`, Vue Router with role guards, Pinia stores, 4-theme engine, reusable `<TeamSpinWheel />`, `<QuestionMedia />`, `<SessionStateCard />`).
+- **`server/`** — Modular NestJS 10 API (`AuthModule`, `QuizzesModule`, `SessionsModule`), `GameGateway` (Socket.IO), `helmet()` CSP, `dtoPipe()` strict validation, proxy-aware `@nestjs/throttler`, and Swagger/OpenAPI at `/api/docs`.
+- **Architecture Decision Records:** [`docs/adr/001-web-security-hardening.md`](./docs/adr/001-web-security-hardening.md) and [`docs/adr/002-m4-architecture-testing-and-openapi.md`](./docs/adr/002-m4-architecture-testing-and-openapi.md).
 
-### 3. Production Build & Start
+---
+
+## Run it locally
+
+### Option A: One-command Docker stack (recommended)
+
+1. Copy the example env file:
+   ```bash
+   cp .env.example .env
+   ```
+   *(On Windows PowerShell: `Copy-Item .env.example .env`)*
+2. Start PostgreSQL, NestJS API, and Vue/Nginx frontend:
+   ```bash
+   docker compose up --build
+   ```
+3. Open [http://localhost:5173](http://localhost:5173) (API + Swagger available at [http://localhost:3001/api/docs](http://localhost:3001/api/docs)).
+
+### Option B: Local Node.js development
+
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Start backend (`:3001`) and frontend (`:5173`):
+   ```bash
+   npm run dev
+   ```
+3. Open [http://localhost:5173](http://localhost:5173).
+
+---
+
+## Environment variables
+
+| Name | Purpose | Example |
+| :--- | :--- | :--- |
+| `PORT` | HTTP port for the NestJS API server | `3001` |
+| `NODE_ENV` | Runtime mode (`production` enforces secret checks and disables demo login) | `development` |
+| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:postgrespassword@localhost:5432/online_quiz` |
+| `JWT_SECRET` | HS256 signing secret (minimum 32 chars required in production) | `replace-with-32-char-random-secret` |
+| `ENCRYPTION_KEY` | AES-256-GCM email encryption key (minimum 32 chars required in production) | `replace-with-32-char-random-key` |
+| `ALLOWED_ORIGINS` | Comma-separated CORS & Socket.IO origin allowlist | `http://localhost:5173,http://localhost:3001` |
+| `HOST_INVITE_CODE` | Optional invite code to unlock the `host` role on registration | `QUIZHOST` |
+| `AUTH_RATE_LIMIT` | Max auth (`login`/`register`) requests per 60s per client IP | `10` |
+
+---
+
+## Test accounts
+
+All seeded accounts use the password `password123`:
+
+| Role | Email | Password |
+| :--- | :--- | :--- |
+| Instructor | `ada@university.edu` | `password123` |
+| Instructor | `alan@university.edu` | `password123` |
+| Student | `alex@student.edu` | `password123` |
+| Student | `bella@student.edu` | `password123` |
+| Student | `carlos@student.edu` | `password123` |
+| Student | `diana@student.edu` | `password123` |
+
+*(Note: 1-click Demo Login is enabled only in development and disabled when `NODE_ENV=production`; use the normal Sign In form on the live site.)*
+
+---
+
+## API documentation
+
+- **Swagger UI:** `/api/docs` (local: `http://localhost:3001/api/docs`, live: `https://quizez.onrender.com/api/docs`)
+- **OpenAPI 3 JSON:** `/api/docs-json`
+
+---
+
+## Tests
+
+Run linting, build, and all automated unit + E2E tests (Node's native test runner over compiled TypeScript):
+
 ```bash
+npm run lint
+npm test
 npm run build
-npm start
 ```
-Open [http://localhost:3001](http://localhost:3001) in your browser.
 
----
-
-## How to Test Multi-Player Locally
-
-1. Open **Tab 1**: Sign in as Instructor (*Prof. Ada Lovelace*), go to Dashboard, click **Launch Game** on any quiz, and select team count.
-2. Note the generated **6-digit Room PIN** (e.g., `575007`).
-3. Open **Tab 2** (or Incognito window): Go to Home, pick or type a student nickname (*Alex Rivera*), enter the Room PIN, and click **Enter Room**.
-4. Open **Tab 3**: Pick another student (*Bella Chen*), enter the Room PIN - see them balanced onto the competing team in real-time.
-5. On Tab 1, click **Start Game Now** to begin the live team battle.
+Test suites in `server/tests/`:
+- `crypto.test.ts` — Unit tests for salted `scrypt` password hashing and AES-256-GCM email encryption.
+- `services.test.ts` — Unit tests for `AuthService`, `QuizzesService`, and `SessionsService`.
+- `api.test.ts` — E2E REST API tests (JWT role guards, IDOR ownership checks, DTO mass-assignment protection, `image_url` validation, `helmet` headers, `429` rate limit, Swagger `/api/docs-json`).
+- `gameplay.test.ts` — WebSocket `GameGateway` tests (Solo/team lobby controls, live progress, Team Sync Bonus, host JWT auth, active answer-key redaction).

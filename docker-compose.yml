@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:16-alpine
@@ -19,22 +17,37 @@ services:
       timeout: 5s
       retries: 5
 
-  app:
+  api:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: qiuizez-app
+      dockerfile: server/Dockerfile
+    container_name: qiuizez-api
     restart: unless-stopped
     ports:
       - '3001:3001'
     environment:
       NODE_ENV: production
       PORT: 3001
-      DATABASE_URL: postgresql://postgres:postgrespassword@db:5432/online_quiz
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgrespassword@db:5432/online_quiz}
+      JWT_SECRET: ${JWT_SECRET:-local-docker-jwt-secret-change-me-32chars}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-local-docker-enc-key-change-me-32chars}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8080,http://localhost:3001}
+      HOST_INVITE_CODE: ${HOST_INVITE_CODE:-QUIZHOST}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-10}
     depends_on:
       db:
         condition: service_healthy
 
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    container_name: qiuizez-web
+    restart: unless-stopped
+    ports:
+      - '5173:80'
+    depends_on:
+      - api
+
 volumes:
   postgres_data:
-
