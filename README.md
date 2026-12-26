@@ -31,7 +31,7 @@ flowchart LR
 - **`shared/`** — Shared TypeScript interfaces, roles (`instructor`, `teacher`, `host`, `student`, `user`), and `TEAM_PRESETS`.
 - **`client/`** — Vue 3 SPA (`<script setup lang="ts">`, Vue Router with role guards, Pinia stores, 4-theme engine, reusable `<TeamSpinWheel />`, `<QuestionMedia />`, `<SessionStateCard />`).
 - **`server/`** — Modular NestJS 10 API (`AuthModule`, `QuizzesModule`, `SessionsModule`), `GameGateway` (Socket.IO), `helmet()` CSP, `dtoPipe()` strict validation, proxy-aware `@nestjs/throttler`, and Swagger/OpenAPI at `/api/docs`.
-- **Architecture Decision Records:** [`docs/adr/001-web-security-hardening.md`](./docs/adr/001-web-security-hardening.md) and [`docs/adr/002-m4-architecture-testing-and-openapi.md`](./docs/adr/002-m4-architecture-testing-and-openapi.md).
+- **Architecture Decision Records:** [`docs/adr/001-web-security-hardening.md`](./docs/adr/001-web-security-hardening.md), [`docs/adr/002-m4-architecture-testing-and-openapi.md`](./docs/adr/002-m4-architecture-testing-and-openapi.md), and [`docs/adr/003-m5-docker-ci-and-deployment.md`](./docs/adr/003-m5-docker-ci-and-deployment.md).
 
 ---
 
