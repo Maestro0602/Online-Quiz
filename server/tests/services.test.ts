@@ -22,6 +22,7 @@ describe('Core NestJS Service Unit Tests', () => {
       role: 'teacher'
     });
     assert.ok('user' in reg && reg.user);
+    assert.ok(reg.token);
     assert.equal(reg.user.role, 'teacher');
     assert.equal('password' in reg.user, false);
     assert.equal(verifyJwt(reg.token)?.sub, reg.user.id);
